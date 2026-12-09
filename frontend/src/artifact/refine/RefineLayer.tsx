@@ -77,8 +77,8 @@ export default function RefineLayer() {
           </section>
         )}
 
-        <section className="fe-section two-panels">
-          <div className="panel rf-pad">
+        <section className="fe-section rf-stack">
+          <div className="panel rf-pad rf-deal">
             <h3>Deal</h3>
             {pills("OVERALL COMPLEXITY", doc.deal.complexity, LMH.map((x) => [x, x]), (v) => void run([{ op: "set_deal", complexity: v }]))}
             {pills("RISK · SETS CONTINGENCY", doc.deal.risk, LMH.map((x) => [x, `${x} ${pct(eff.params.contingencyPct?.[x])}`]), (v) => void run([{ op: "set_deal", risk: v }]))}
@@ -89,8 +89,9 @@ export default function RefineLayer() {
             <textarea id="rf-notes" aria-label="Notes on this refinement" rows={3} style={{ width: "100%" }} defaultValue={doc.notes} placeholder="Why this version differs" onBlur={(e) => { if (e.target.value !== doc.notes) void run([{ op: "note", text: e.target.value }]); }} />
           </div>
           <div className="panel">
-            <h3 className="rf-pad" style={{ paddingBottom: 0 }}>Scope lines</h3>
-            <table className="grid">
+            <h3 className="rf-pad" style={{ paddingBottom: 0 }}>Scope lines <span className="small muted">· {doc.lines.length} {doc.lines.length === 1 ? "line" : "lines"}, {num(doc.lines.reduce((sum, l) => sum + Number(l.hours || 0), 0))} h</span></h3>
+            <div className="rf-table-wrap"><table className="grid rf-lines">
+              <colgroup><col className="c-line" /><col className="c-plat" /><col className="c-role" /><col className="c-hours" /><col className="c-act" /></colgroup>
               <thead><tr><th>Line</th><th>Platform</th><th>Role</th><th className="r">Hours</th><th /></tr></thead>
               <tbody>
                 {doc.lines.map((l) => (
@@ -105,7 +106,7 @@ export default function RefineLayer() {
                     <td><button className="linklike danger" aria-label={`Remove ${l.name}`} onClick={() => void run([{ op: "remove_line", line_id: l.id }])}>Remove</button></td>
                   </tr>))}
               </tbody>
-            </table>
+            </table></div>
             <form className="rf-add" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); const name = String(f.get("name") || "").trim(); if (!name) return;
               void run([{ op: "add_line", name, platform: String(f.get("platform") || "").trim() || (doc.lines[0]?.platform ?? "Custom"), role: String(f.get("role")), hours: Number(f.get("hours")) || 0 }]); e.currentTarget.reset(); }}>
               <input name="name" id="rf-new-name" placeholder="Add a line: name" aria-label="New line name" />

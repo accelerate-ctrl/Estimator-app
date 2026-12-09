@@ -13,10 +13,10 @@ import { ErrorNotice, FactorLabel, Notice, TIER_LABELS, isFixedWithQuantity, sta
  * are worked here from the rows' own bill rates and the margins and cost come from the server.
  * What an estimator may not see (cost, cost rates) never arrives (TRD-V2-SEC-002). */
 
-const money = (v: any) => (v == null ? "—" : Number(v).toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+export const money = (v: any) => (v == null ? "—" : Number(v).toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const money0 = (v: any) => (v == null ? "—" : Number(v).toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }));
-const num = (v: any, dp = 0) => (v == null ? "—" : Number(v).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: dp }));
-const pct = (v: any) => (v == null ? "—" : `${(Number(v) * 100).toLocaleString("en-US", { maximumFractionDigits: 2 })} %`);
+export const num = (v: any, dp = 0) => (v == null ? "—" : Number(v).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: dp }));
+export const pct = (v: any) => (v == null ? "—" : `${(Number(v) * 100).toLocaleString("en-US", { maximumFractionDigits: 2 })} %`);
 const hours = (v: any) => (v == null ? "—" : `${num(v, 2)} h`);
 const signed = (v: any, fmt: (x: any) => string) => {
   if (v == null) return "—";
@@ -307,10 +307,10 @@ const SECTIONS: Array<[string, string]> = [
 
 /** The plan's figures while a cell is being changed: hours and revenue worked in the browser from the
  * rows' own bill rates; the margins and the cost from the preview route once it answers. */
-type Live = { staffed_hours: number; revenue: number; totals: any | null };
+export type Live = { staffed_hours: number; revenue: number; totals: any | null };
 
 /** The gates of a scope that cannot be priced yet: each OK, Fix (it withholds the estimate) or Check (it informs). */
-function GateList({ gates, text, onOpen }: { gates: any[]; text?: string; onOpen: () => void }) {
+export function GateList({ gates, text, onOpen }: { gates: any[]; text?: string; onOpen: () => void }) {
   return (
     <div className="panel" data-testid="gate-list">
       <p className="stopbar">{text ?? "This estimate has no timeline, staffing plan or price until the points listed are completed."}</p>
@@ -398,7 +398,7 @@ const buildLabel = (fe: any) => {
 
 /** The timeline bar (the Estimate Scenario Tester): one segment a phase, sized by its weeks and
  * coloured by phase, the Build segment named by its sprints; Week 1 to Week N below. */
-function Timeline({ fe }: { fe: any }) {
+export function Timeline({ fe }: { fe: any }) {
   const segs = fe.phases.filter((p: any) => p.weeks > 0);
   return (
     <div className="timeline" data-testid="phase-strip">
@@ -444,7 +444,7 @@ function rowLabels(rows: any[]): Record<string, string> {
  * the margins and the cost come from the preview route. A change is saved when the cell is left or
  * Apply is pressed. An adjusted cell is marked and shows what the rules gave. The table scrolls
  * inside its panel, never the page (AC-069). */
-function StaffingPlan({ fe, mv, revisionId, canAdjust, cells, onLive, onSaved, onError }:
+export function StaffingPlan({ fe, mv, revisionId, canAdjust, cells, onLive, onSaved, onError }:
                       { fe: any; mv: boolean; revisionId: string; canAdjust: boolean; cells: any[];
                         onLive: (live: Live | null) => void; onSaved: () => Promise<void>; onError: (e: any) => void }) {
   const [showMoney, setShowMoney] = useState(true);
@@ -792,7 +792,7 @@ function Description({ fe }: { fe: any }) {
 
 /** The build lanes beside the checks (PLAN.md §52.8.2): every check is always listed, OK or Check,
  * with one sentence, as the server composed them. */
-function LanesAndChecks({ fe, revision }: { fe: any; revision: any }) {
+export function LanesAndChecks({ fe, revision }: { fe: any; revision: any }) {
   // the checks are composed once, on the server (`checks` of the revision payload): the same list the connector
   // and the export's Summary carry
   const list: Array<[string, boolean, string, any[]]> = (revision.checks ?? []).map((c: any) => [c.code, !!c.ok, c.text, c.line_needs ?? []]);
@@ -868,7 +868,7 @@ const TRY_ROWS: Array<[string, string, string[]]> = [
 /** Try changes (document 12 §3): the four deal settings as pills, every change a POST /try,
  * current → tried on the totals and per role; Apply saves the settings and recalculates,
  * Discard closes. Nothing is saved until Apply. */
-function TryChanges({ revision, mv, onClose, onApplied, onError }: any) {
+export function TryChanges({ revision, mv, onClose, onApplied, onError }: any) {
   const fe = revision.full_estimate;
   const [form, setForm] = useState<any>({ ...fe.settings });
   const [out, setOut] = useState<any>(null);
@@ -973,7 +973,7 @@ function TryChanges({ revision, mv, onClose, onApplied, onError }: any) {
  * button that once sat here is gone (product owner, 2026-10-26): the review flags it reported
  * are already on the lines, and the rules' checks are in the Overview. The endpoint stays for
  * the connector. */
-function RevisionActions({ revisionId, estimateId, onError }: any) {
+export function RevisionActions({ revisionId, estimateId, onError }: any) {
   const nav = useNavigate();
   const [busy, setBusy] = useState(false);
   return (

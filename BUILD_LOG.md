@@ -8156,6 +8156,39 @@ off the list ask for the whole catalogue. Not verified: Claude itself.
 
 **Order of rollout: the page first, then the backend** (PLAN.md §65.6).
 
+## The artifact's redesigned screens (2026-12-09)
+
+At the owner's instruction, from team feedback that the artifact was overwhelming. Front end only, artifact build
+only: no DDL, engine, rule, route or connector change. Published to the organisation's artifact as version
+1796806079-5479 (built on `main` a65fe36 with the nineteen tools declared).
+
+New, artifact-only, in `frontend/src/artifact/redesign/`: `Home.tsx` (My estimates; New estimate asks the name
+first, then `POST /api/estimates`; Import SDW), `Studio.tsx` (one workspace: the catalogue beside the estimate
+lines; an item added with + Add sits among the lines until its complexity tier is chosen, nothing is written
+before; saved estimates write each change as made through the existing line routes, one at a time, ids minted on
+the page as idempotency keys; removals can be undone; the adjusting factors last used for an estimate fill the
+dialog on a recalculation or new revision), `Catalogue.tsx` (Platform, Capability, Offering and Delivery services,
+one level at a time, as cards; search and filters; the existing scope-item routes), `Library.tsx` (the Scope
+catalogue page, read-only), `FullEstimate.tsx` (the full estimate in tabs; the timeline and staffing plan are the
+application's own components; how it was produced as five steps from `full_estimate.description`), `shared.tsx`,
+`redesign.css`, `workspace.css` (the page always draws in light colours; no content starts transparent).
+
+Shared code, behaviour unchanged for the web build: `App.tsx` takes optional screen overrides and a catalogue
+label (the web build passes none); `screens/Workspace.tsx` exports `CartLine`, `SettingsModal` and
+`CustomLineForm`, and the custom form takes an optional `chooseLevel` (off in the web build); `screens/Results.tsx`
+exports its existing components and formatters. Artifact page: `main.tsx` routes the new screens; `ClaudeDock.tsx`
+drops the "Ask Claude" link and lets Ask here carry the whole conversation (about 500,000 characters, 400 turns,
+documents up to 150,000 characters read whole); `grounding.ts`, `chats.ts` the matching limits; `api.ts` labels the
+page's writes `client: "artifact"`; `refine/RefineLayer.tsx` and `artifact.css` give the refinement's scope lines
+the full width.
+
+Verified in the browser against the live database: a 56-hour scope built from scratch calculated to $134,000 over
+12 weeks, 590 staffed hours, 62.7 % margin, the engine's reference result; rapid quantity changes, tier changes,
+overrides with reasons, custom lines, undo and a removal sent before Calculate each matched the database; the home
+screen, a workspace and the Admin Console load on the published page, in light and dark system themes.
+`tsc --noEmit` clean. Not run: `make db-gate` and the backend suites (no backend file changed); `qa/artifact/walk.js`
+(its selectors follow the web screens the artifact no longer draws for Home, the workspace and the results).
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

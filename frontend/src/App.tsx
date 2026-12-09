@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { ApiError, api, devUser, setDevUser } from "./api";
 import AdminShell from "./console/AdminShell";
@@ -174,7 +174,10 @@ export function signOut() {
   window.location.replace(SIGN_OUT);
 }
 
-export default function App() {
+/** Screens a build may draw in place of the shared ones (the artifact build does; the web build passes none). */
+export type ScreenOverrides = { home?: (me: Me) => ReactNode; workspace?: (me: Me) => ReactNode; results?: (me: Me) => ReactNode; catalogue?: (me: Me) => ReactNode; catalogueLabel?: string };
+
+export default function App({ screens }: { screens?: ScreenOverrides } = {}) {
   const [me, setMe] = useState<Me | null>(null);
   const [release, setRelease] = useState<any>(null);
   const [authError, setAuthError] = useState<ApiError | null>(null);
@@ -218,13 +221,13 @@ export default function App() {
 
   return (
     <div>
-      <Topbar me={me} release={release} />
+      <Topbar me={me} release={release} catalogueLabel={screens?.catalogueLabel} />
       <Routes>
-        <Route path="/" element={<Home me={me} />} />
-        <Route path="/catalogue" element={<Framed><ScopeCatalogue /></Framed>} />
+        <Route path="/" element={screens?.home ? screens.home(me) : <Home me={me} />} />
+        <Route path="/catalogue" element={screens?.catalogue ? screens.catalogue(me) : <Framed><ScopeCatalogue /></Framed>} />
         <Route path="/analytics" element={<Framed><Analytics me={me} /></Framed>} />
-        <Route path="/estimates/:estimateId" element={<Workspace me={me} />} />
-        <Route path="/estimates/:estimateId/results/:revisionId" element={<Framed><Results me={me} /></Framed>} />
+        <Route path="/estimates/:estimateId" element={screens?.workspace ? screens.workspace(me) : <Workspace me={me} />} />
+        <Route path="/estimates/:estimateId/results/:revisionId" element={screens?.results ? screens.results(me) : <Framed><Results me={me} /></Framed>} />
         {/* the console: one shell, every governed screen inside it, guarded by
             the same list the sidebar reads */}
         <Route path="/admin" element={<AdminShell me={me} />}>
@@ -275,7 +278,7 @@ function Framed({ children }: { children: React.ReactNode }) {
  * account that is not an Administrator sees no Admin Console link, because
  * there is nothing behind it for them.
  */
-function Topbar({ me, release }: { me: Me; release: any }) {
+function Topbar({ me, release, catalogueLabel = "Scope catalogue" }: { me: Me; release: any; catalogueLabel?: string }) {
   const nav = useNavigate();
   const { pathname } = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -283,7 +286,7 @@ function Topbar({ me, release }: { me: Me; release: any }) {
 
   const links: Array<{ to: string; label: string; match: (p: string) => boolean }> = [
     { to: "/", label: "My estimates", match: (p) => p === "/" || p.startsWith("/estimates") },
-    { to: "/catalogue", label: "Scope catalogue", match: (p) => p.startsWith("/catalogue") },
+    { to: "/catalogue", label: catalogueLabel, match: (p) => p.startsWith("/catalogue") },
     { to: "/analytics", label: "Analytics", match: (p) => p.startsWith("/analytics") },
   ];
   if (admin) links.push({ to: "/admin", label: "Admin Console", match: (p) => p.startsWith("/admin") || ["/data-quality", "/sync", "/audit"].includes(p) });
@@ -345,7 +348,7 @@ function Topbar({ me, release }: { me: Me; release: any }) {
                 : "Your estimates are private to you. The Admin Console is the only thing a role opens."}
             </div>
             <Link to="/" role="menuitem" onClick={() => setMenuOpen(false)}>My estimates</Link>
-            <Link to="/catalogue" role="menuitem" onClick={() => setMenuOpen(false)}>Scope catalogue</Link>
+            <Link to="/catalogue" role="menuitem" onClick={() => setMenuOpen(false)}>{catalogueLabel}</Link>
             <Link to="/analytics" role="menuitem" onClick={() => setMenuOpen(false)}>Analytics</Link>
             {admin && <Link to="/admin" role="menuitem" onClick={() => setMenuOpen(false)}>Admin Console</Link>}
             <a

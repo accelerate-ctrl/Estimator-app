@@ -70,11 +70,11 @@ export async function checkProposal(lines: ProposedLine[]) {
 /* ---------------------------------------------------------- reading in full */
 
 /** A document longer than this is read part by part instead of being put in front of Claude raw. */
-export const DIRECT_CHARS = 40_000;
+export const DIRECT_CHARS = 150_000;
 /** Together, the documents put in front of Claude raw in one turn stay under this. */
-export const DIRECT_TOTAL = 110_000;
+export const DIRECT_TOTAL = 380_000;
 const PART_CHARS = 36_000;
-const MAX_PARTS = 40;
+const MAX_PARTS = 120;
 
 const plain = (s: string) => s.toLowerCase().replace(/[‘’“”"'`]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 /** Whether a quote stands in a part: as written; or with spacing and line-break hyphenation ignored (a PDF breaks words);

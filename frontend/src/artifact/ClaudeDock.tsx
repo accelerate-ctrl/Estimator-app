@@ -20,10 +20,10 @@ import { DIRECT_CHARS, DIRECT_TOTAL, auditAnswer, checkProposal, readWhole } fro
 import { deleteChat, newChatId, openChats, saveChat, where as chatsKeptIn, type Chat, type Msg, type Step } from "./chats";
 import { change, closeRefine, effective, getRefine, onRefine, openRefine, type Op, type RefState } from "./refine/store";
 import { TOOLS } from "./tools";
-import { CLAUDE_CHAT_URL } from "./handoff";
 
 /** What one conversation may carry in attachment text; the oldest attachments are dropped first. */
-const CONTEXT_BUDGET = 180_000;
+// what one request may carry, in characters (about 125k tokens): the whole conversation and its material, read in full
+const CONTEXT_BUDGET = 500_000;
 
 /** What Claude is told at the start of every turn. It is written to make Claude the colleague it is in
  * claude.ai: one that talks the work through, shows its thinking and checks before it commits, and not an
@@ -125,12 +125,57 @@ function Markdown({ text }: { text: string }) {
   return <>{blocks}</>;
 }
 
-const short = (value: any, limit = 24000) => { const text = JSON.stringify(value); return text.length <= limit ? value : { truncated: true, note: `The answer is ${text.length} characters; this is the start. Ask for less (a narrower route, a limit) to see the rest.`, start: text.slice(0, limit) }; };
+const short = (value: any, limit = 90000) => { const text = JSON.stringify(value); return text.length <= limit ? value : { truncated: true, note: `The answer is ${text.length} characters; this is the start. Ask for less (a narrower route, a limit) to see the rest.`, start: text.slice(0, limit) }; };
+
+/** Where Claude's window floats and how large it is. It floats OVER the application and takes no room from it, so
+ * a table Claude writes can be given the width it needs. Kept in this browser as a convenience; nothing depends on it. */
+type Box = { x: number; y: number; w: number; h: number };
+const MIN_W = 360, MIN_H = 320, EDGE = 12, HEAD = 48;
+const fit = (b: Box): Box => {
+  const W = window.innerWidth, H = window.innerHeight;
+  const w = Math.min(Math.max(b.w, Math.min(MIN_W, W - 2 * EDGE)), W - 2 * EDGE), h = Math.min(Math.max(b.h, Math.min(MIN_H, H - 2 * EDGE)), H - 2 * EDGE);
+  return { w, h, x: Math.min(Math.max(b.x, EDGE), W - w - EDGE), y: Math.min(Math.max(b.y, EDGE), H - h - EDGE) };
+};
+const firstBox = (): Box => { const W = window.innerWidth, H = window.innerHeight, w = Math.min(520, W - 2 * EDGE), h = Math.min(680, H - 2 * EDGE);
+  return fit({ w, h, x: W - w - 16, y: H - h - 16 }); };
+const savedBox = (): Box => { try { const b = JSON.parse(localStorage.getItem("cx-box") ?? "null"); if (b && [b.x, b.y, b.w, b.h].every((n: unknown) => typeof n === "number" && isFinite(n as number))) return fit(b); } catch { /* the default */ } return firstBox(); };
+const keepBox = (b: Box) => { try { localStorage.setItem("cx-box", JSON.stringify(b)); } catch { /* not kept */ } };
+const ICON = {
+  min: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 12h9" /></svg>,
+  max: <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5" /></svg>,
+  restore: <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="5" width="8.5" height="8.5" rx="1.3" /><path d="M5.5 5V3.8c0-.7.6-1.3 1.3-1.3h5.4c.7 0 1.3.6 1.3 1.3v5.4c0 .7-.6 1.3-1.3 1.3H11" /></svg>,
+  up: <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 10 4-4 4 4" /></svg>,
+};
 
 export default function ClaudeDock({ sample, canRefine }: { sample: any; canRefine: boolean }) {
   const nav = useNavigate();
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
+  // the window: where it is and how large; minimised (only its title bar shows) or maximised (it fills the page)
+  const [box, setBox] = useState<Box>(savedBox);
+  const [mode, setMode] = useState<"normal" | "min" | "max">("normal");
+  const [moving, setMoving] = useState<null | "move" | "size">(null);
+  const grab = useRef({ px: 0, py: 0, box });
+  useEffect(() => { const again = () => setBox((b) => fit(b)); window.addEventListener("resize", again); return () => window.removeEventListener("resize", again); }, []);
+  const toggleMax = () => setMode((m) => (m === "max" ? "normal" : "max"));
+  const toggleMin = () => setMode((m) => (m === "min" ? "normal" : "min"));
+  // the title bar moves the window and the corner sizes it; a minimised or maximised window stays where it is
+  const drag = (kind: "move" | "size") => ({
+    onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
+      if (mode !== "normal" || (e.target as HTMLElement).closest("button, a, input, textarea, select")) return;
+      e.currentTarget.setPointerCapture(e.pointerId); grab.current = { px: e.clientX, py: e.clientY, box }; setMoving(kind);
+    },
+    onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
+      if (moving !== kind) return; const g = grab.current, dx = e.clientX - g.px, dy = e.clientY - g.py;
+      setBox(fit(kind === "move" ? { ...g.box, x: g.box.x + dx, y: g.box.y + dy } : { ...g.box, w: g.box.w + dx, h: g.box.h + dy }));
+    },
+    onPointerUp: (e: React.PointerEvent<HTMLElement>) => {
+      if (moving !== kind) return; try { e.currentTarget.releasePointerCapture(e.pointerId); } catch { /* already released */ } setMoving(null); keepBox(box);
+    },
+  });
+  const winStyle: React.CSSProperties = mode === "max" ? { left: EDGE, top: EDGE, width: `calc(100vw - ${2 * EDGE}px)`, height: `calc(100vh - ${2 * EDGE}px)` }
+    : mode === "min" ? { left: Math.max(EDGE, window.innerWidth - Math.min(360, box.w) - 16), top: `calc(100vh - ${HEAD + 16}px)`, width: Math.min(360, box.w), height: HEAD }
+    : { left: box.x, top: box.y, width: box.w, height: box.h };
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [chatId, setChatId] = useState<string>(newChatId);
   const [chats, setChats] = useState<Chat[]>([]);
@@ -170,7 +215,6 @@ export default function ClaudeDock({ sample, canRefine }: { sample: any; canRefi
   }, [msgs, busy]);
   // while Claude works, the time it has taken is shown, as it is in a Claude chat
   useEffect(() => { if (!busy) return; const t = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(t); }, [busy]);
-  useEffect(() => { document.body.classList.toggle("cx-docked", open && !!sample); return () => document.body.classList.remove("cx-docked"); }, [open, sample]);
 
   const attach = async (list: FileList | File[] | null) => {
     const picked = Array.from(list ?? []).slice(0, 8); if (!picked.length) return;
@@ -207,7 +251,7 @@ export default function ClaudeDock({ sample, canRefine }: { sample: any; canRefi
     return [
       { name: "look", description: "What the person sees right now: the screen's path, the text on it, and the refinement space if it is open. Start here when they refer to something on screen.",
         execute: async () => ({ path: pathname, estimate_id: estimateId, revision_id: await currentRevision().catch(() => null), refinement: refineView(),
-          screen_text: (document.querySelector(getRefine().open ? ".rf-layer" : "#root") as HTMLElement | null)?.innerText.replace(/\n{2,}/g, "\n").slice(0, 6000) }) },
+          screen_text: (document.querySelector(getRefine().open ? ".rf-layer" : "#root") as HTMLElement | null)?.innerText.replace(/\n{2,}/g, "\n").slice(0, 40000) }) },
       { name: "library", description: "The scope item library, compactly: each item's si_id, name, group, role, its hours at low / medium / high, and its estimating factor. Give a platform (and optionally a group or words) to list items; with no arguments it lists the platforms and their groups with counts. One call per platform is the fast way to choose items.",
         inputSchema: obj({ platform: str, group: str, q: { type: "string", description: "Words to find in the name or description" } }),
         execute: async (i: any) => {
@@ -215,7 +259,7 @@ export default function ClaudeDock({ sample, canRefine }: { sample: any; canRefi
           const found = await api.get(`/api/scope-items?${new URLSearchParams(Object.fromEntries(Object.entries({ platform: i.platform, group: i.group, q: i.q, limit: "200" }).filter(([, v]) => v).map(([k, v]) => [k, String(v)])))}`);
           const rows = (found.items ?? []).map((x: any) => `${x.si_id} | ${x.template_name} | ${x.group_name} | ${x.role_name} | ${x.level_1_hours}/${x.level_2_hours}/${x.level_3_hours} | ${x.estimating_factor ?? "no factor"}${i.q ? ` | ${(x.description ?? "").slice(0, 140)}` : ""}`);
           const text = rows.join("\n");
-          return { total: found.total, columns: "si_id | name | group | role | hours low/medium/high | estimating factor", items: text.length > 28000 ? text.slice(0, 28000) + "\n(more: narrow with group or q)" : text };
+          return { total: found.total, columns: "si_id | name | group | role | hours low/medium/high | estimating factor", items: text.length > 90000 ? text.slice(0, 90000) + "\n(more: narrow with group or q)" : text };
         } },
       { name: "check_proposal", description: "Check proposed library lines against the library BEFORE you present or build them. Give every line as {si_id, level 1-3, quantity, hours (the figure you intend to state, if any)}. For each line it returns whether the item exists, its real name, platform, role and estimating factor, the hours its level and quantity give, and every problem found (an id that is not in the library, hours that differ from the library, a quantity that does not fit the factor), plus the library total. Present the hours this returns.",
         inputSchema: obj({ lines: { type: "array", items: obj({ si_id: str, level: n, quantity: n, hours: n }, ["si_id"]) } }, ["lines"]),
@@ -395,7 +439,7 @@ export default function ClaudeDock({ sample, canRefine }: { sample: any; canRefi
     // what Claude reads: each turn with the text of its attachments; when a long conversation outgrows the
     // budget, the oldest attachments are left out and their turn says so
     let budget = CONTEXT_BUDGET;
-    const turns = history.filter((m) => m.role === "user" || m.role === "assistant").slice(-24).reverse().map((m) => {
+    const turns = history.filter((m) => m.role === "user" || m.role === "assistant").slice(-400).reverse().map((m) => {
       let content = m.role === "assistant" && m.checks?.length ? `${m.content}\n\n[Checked by the page after this answer: ${m.checks.join(" ")}]` : m.content;
       if (m.context) { if (m.context.length <= budget) { budget -= m.context.length; content = `${m.context}\n\n${m.content}`; } else content = `(attachments from this turn are no longer included: ${(m.files ?? []).join(", ")})\n\n${m.content}`; }
       return { role: m.role, content };
@@ -425,7 +469,8 @@ export default function ClaudeDock({ sample, canRefine }: { sample: any; canRefi
       // estimate to reason about; the answer says which tier actually ran
       const tiers: string[] = limits?.modelTiers ?? ["default", "complex", "quick"];
       const top = tiers.includes("complex") ? "complex" : tiers.includes("inherit") ? "inherit" : "default";
-      const deep = history.some((m) => m.context) || question.length > 160 || !!estimateId;
+      // every ask is read and reasoned about in full
+      const deep = true;
       const out = await sample([{ role: "user", content: `${FRAME}\n\n${here}` }, ...turns], {
         cache: false, signal: ctl.current.signal, tools: offered, modelTier: top, effort: deep ? "high" : "medium",
         ...(canImages && images.length ? { images: images.slice(0, limits.images.maxCount).map((x) => x.blob as Blob) } : {}),
@@ -471,19 +516,17 @@ export default function ClaudeDock({ sample, canRefine }: { sample: any; canRefi
           {sync.error ? "Sync paused" : sync.at ? `In sync · ${new Date(sync.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "Connecting"}
         </button>
         {canRefine && estimateId && !refine.open && <button className="cx-refine" onClick={() => void startRefine()}>Refine freely</button>}
-        {sample && !open && <button className="cx-here" aria-expanded={false} title="A quick question answered here in the page" onClick={() => setOpen(true)}>Ask here</button>}
-        {/* A PLAIN link, with no target: Claude itself (the browser tab, or the desktop app's window) goes to a new,
-            empty chat. A link that asks for a new window is refused inside the desktop app. */}
-        <a className="cx-open" data-testid="ask-claude" href={CLAUDE_CHAT_URL}
-           title="Opens a new Claude chat. Claude works on your estimates through your Estimator connector, and every change shows here.">Ask Claude</a>
+        {sample && !open && <button className="cx-here" aria-expanded={false} title="A quick question answered here in the page" onClick={() => { setOpen(true); setMode("normal"); }}>Ask here</button>}
       </div>
       {open && sample && (
-        <aside className="cx-panel" aria-label="Claude"
+        <aside className={`cx-panel cx-win ${mode}${moving ? " moving" : ""}`} aria-label="Claude" style={winStyle}
                onDragOver={(e) => { e.preventDefault(); }} onDrop={(e) => { e.preventDefault(); void attach(e.dataTransfer.files); }}>
-          <header>
+          <header {...drag("move")} onDoubleClick={(e) => { if (!(e.target as HTMLElement).closest("button")) toggleMax(); }}>
             <b>Claude</b>
-            {chats.length > 0 && !busy && <button className="linklike" aria-expanded={history} onClick={() => setHistory(!history)}>{history ? "Back" : "Chats"}</button>}
-            {msgs.length > 0 && !busy && <button className="linklike" onClick={startChat}>New chat</button>}
+            {mode !== "min" && chats.length > 0 && !busy && <button className="linklike" aria-expanded={history} onClick={() => setHistory(!history)}>{history ? "Back" : "Chats"}</button>}
+            {mode !== "min" && msgs.length > 0 && !busy && <button className="linklike" onClick={startChat}>New chat</button>}
+            <button type="button" className="cx-winbtn" aria-label={mode === "min" ? "Restore Claude's window" : "Minimise Claude's window"} title={mode === "min" ? "Restore" : "Minimise"} onClick={toggleMin}>{mode === "min" ? ICON.up : ICON.min}</button>
+            <button type="button" className="cx-winbtn" aria-label={mode === "max" ? "Restore Claude's window" : "Maximise Claude's window"} title={mode === "max" ? "Restore" : "Maximise"} onClick={toggleMax}>{mode === "max" ? ICON.restore : ICON.max}</button>
             <button className="cx-close" aria-label="Close Claude" title="Close" onClick={() => setOpen(false)}>×</button>
           </header>
           {history ? (
@@ -533,6 +576,7 @@ export default function ClaudeDock({ sample, canRefine }: { sample: any; canRefi
                     : <button type="submit" className="primary-btn" disabled={reading > 0 || (!text.trim() && !attached.some((a) => !a.error))}>Send</button>}
             </div>
           </form>
+          {mode === "normal" && <div className="cx-corner" role="separator" aria-label="Drag to resize Claude's window" title="Drag to resize" {...drag("size")} />}
         </aside>
       )}
     </>
