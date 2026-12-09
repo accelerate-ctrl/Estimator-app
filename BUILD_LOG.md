@@ -8281,6 +8281,19 @@ Verified on a fresh `make db-gate` database: the gate passed; the backend suite,
 83 passed; `tsc --noEmit` clean; the web and artifact builds. Not verified: how Claude behaves with the new text in a
 real conversation (PLAN.md §69.3).
 
+## The connector automatic for Estimator work, silent otherwise; decided in the instructions alone (2026-12-09, PLAN.md §70)
+
+The owner's correction of §69. `backend/app/mcp/server.py`: `INSTRUCTIONS` rewritten (1,802 characters): what
+Estimator work is; use the tools at once, the request is the go-ahead; for anything else call nothing and do not
+mention the Estimator. `tools/list` gives the stored descriptions again. `backend/app/mcp/tools.py`: `GATE_READ`,
+`GATE_WRITE`, `listed_description` removed. `backend/tests/test_mcp_tool_list.py`: the two tests of §69 replaced by
+the instructions' order and phrases, the absence of the manual wordings, and descriptions equal to the catalogue's.
+`docs/MCP_CONNECTOR.md`: when a tool is called, and how a person sets Always allow. No tool name, parameter, response
+field, route, role, engine, rule or schema change; no front-end change.
+
+Verified on a fresh `make db-gate` database: the gate passed; the backend suite, 2610 passed. Not verified: Claude's
+behaviour with this text in a real conversation (PLAN.md §70.3).
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

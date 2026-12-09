@@ -3,7 +3,7 @@ import json
 
 from app.mcp import passthrough
 from app.mcp.server import INSTRUCTIONS, INSTRUCTIONS_LIMIT, _roles_by_route
-from app.mcp.tools import BY_NAME, CATALOGUE, GATE_READ, GATE_WRITE, LISTED
+from app.mcp.tools import BY_NAME, CATALOGUE, LISTED
 from conftest import grant
 from test_mcp import bearer, rpc
 from test_pipeline_defects import data, refused
@@ -164,26 +164,29 @@ def test_the_whole_catalogue_can_be_listed_again_by_setting_and_then_follows_the
     assert set(names(client, bearer(client))) == {t.name for t in CATALOGUE} | set(passthrough.NAMES)
 
 
-def test_the_instructions_arrive_whole_and_say_first_when_a_tool_is_called_and_when_never(client, writer):
-    """PLAN.md §69. A client was seen to cut the instructions partway through; what decides a call must arrive, and
-    arrive first. The conditions are stated as conditions."""
+def test_the_instructions_alone_decide_when_a_tool_is_called_and_arrive_whole(client, writer):
+    """PLAN.md §69, §70. The whole text arrives (a client cut the longer one); it says what Estimator work is, that
+    the tools are used for it at once and without asking, and that for anything else no tool is called."""
     said = rpc(client, bearer(client), "initialize", {"protocolVersion": "2025-06-18"}).json()["result"]["instructions"]
     assert said == INSTRUCTIONS
     assert len(said) <= INSTRUCTIONS_LIMIT == 2000, len(said)
-    # when to call and when never to, before anything about how
-    only, never, how = said.index("CALL A TOOL ONLY IF"), said.index("NEVER CALL A TOOL"), said.index("WHEN YOU DO")
-    assert only < 200 and only < never < how
-    for phrase in ("named the Estimator", "one of their estimates", "Scope Items or their hours from the library"):
-        assert phrase in said[only:never], phrase
-    for phrase in ("for a question about Salesforce", "effort and cost in general", "call nothing until they say yes",
-                   "for writing, summarising, planning, email or documents", "to gather context",
-                   "at the start of a conversation", "Only the person's own request counts", "Ask in one line"):
-        assert phrase in said[never:how], phrase
-    # the earlier wording invited a call whenever hours or a price came up
-    assert "offer the Estimator" not in said
-    for phrase in ("edit_lines with every line in one call", "wait for a go-ahead", "never your own hours or price",
-                   "Administration is done in the Estimator application", "never for a conversation"):
-        assert phrase in said[how:], phrase
+    what, use, never = said.index("ESTIMATOR WORK is"), said.index("FOR ESTIMATOR WORK, USE THE TOOLS AT ONCE"), said.index("FOR ANYTHING ELSE, DO NOT CALL A TOOL")
+    assert said.index("for nothing else") < what < use < never and what < 250
+    for phrase in ("names the Estimator", "build, price, change, compare, explain or export an estimate", "which Scope Items cover"):
+        assert phrase in said[what:use], phrase
+    # automatic: the request is the go-ahead, the whole job is done, nothing is asked that the person already said
+    for phrase in ("The request is the go-ahead", "do not ask permission", "do not confirm each step", "do not offer first",
+                   "Do the whole job", "edit_lines with every line in one call", "never your own hours or price",
+                   "Ask the person only for what a tool needs"):
+        assert phrase in said[use:never], phrase
+    # and never for anything else
+    for phrase in ("DO NOT MENTION THE ESTIMATOR", "questions about Salesforce", "writing, summarising, planning, email",
+                   "gathering context", "the start of a conversation", "only a skill, a file or an earlier answer",
+                   "If a request is not clearly Estimator work, it is not"):
+        assert phrase in said[never:], phrase
+    # the wordings that made it manual, or invited a call, are gone
+    for gone in ("wait for a go-ahead", "until they say yes", "Ask in one line", "offer the Estimator", "Say what will change"):
+        assert gone not in said, gone
     # every tool the instructions name is one a person is listed
     import re
     named = set(re.findall(r"\b([a-z]+(?:_[a-z]+)+)\b", said)) & set(BY_NAME) | {"api_read", "api_request"}
@@ -193,23 +196,19 @@ def test_the_instructions_arrive_whole_and_say_first_when_a_tool_is_called_and_w
         assert description.startswith("FOR THE ESTIMATOR PAGE, NOT FOR A CONVERSATION")
 
 
-def test_every_listed_tool_says_on_itself_when_it_may_be_called(client, writer):
-    """A model picks a tool by that tool's description. Each one opens with its condition: a read with what the
-    person must have asked, a change with their request and agreement as well."""
+def test_the_tool_descriptions_say_what_a_tool_does_and_leave_when_to_the_instructions(client, writer):
+    """The owner's ruling (PLAN.md §70): when a tool is called is decided in one place. A listed description is the
+    catalogue's own, with no condition in front of it and no request to ask or confirm first."""
     listed = {t["name"]: t for t in tools(client, bearer(client)) if t["name"] not in passthrough.NAMES}
     assert set(listed) == set(LISTED)
     for name, tool in listed.items():
-        description, own = tool["description"], BY_NAME[name].description
-        gate = GATE_WRITE if BY_NAME[name].writes else GATE_READ
-        assert description == gate + own, name
-        assert description.startswith("USE ONLY when the person has"), name
-    # the two most easily drawn into a general question say what they are not for
-    for name in ("search_scope_items", "get_scope_item", "list_platforms", "whoami", "list_estimates"):
-        assert "NOT for a general Salesforce, scoping, effort or cost question" in listed[name]["description"], name
-    for name in ("create_estimate", "edit_lines", "calculate_revision", "set_staffing_adjustment"):
-        assert "agreed to what will change" in listed[name]["description"] and "NEVER on your own initiative" in listed[name]["description"], name
-    # the stored description is unchanged: the condition is added where the list is given, not to the catalogue
-    assert not BY_NAME["search_scope_items"].description.startswith("USE ONLY")
+        assert tool["description"] == BY_NAME[name].description, name
+        for manual in ("USE ONLY", "agreed to what will change", "NEVER on your own initiative", "wait for", "go-ahead"):
+            assert manual not in tool["description"], (name, manual)
+    # a tool that only reads says so to the client, which is what lets a person allow it once and for all
+    for name in ("whoami", "list_platforms", "vocabulary", "search_scope_items", "get_scope_item", "list_estimates",
+                 "get_estimate", "get_revision", "explain_revision", "try_revision_settings"):
+        assert listed[name]["annotations"]["readOnlyHint"] is True, name
 
 
 def test_without_the_pass_through_the_whole_catalogue_is_listed(client, writer, steward, monkeypatch):

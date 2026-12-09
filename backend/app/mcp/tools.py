@@ -821,22 +821,6 @@ LISTED = (
 assert set(LISTED) <= set(BY_NAME), sorted(set(LISTED) - set(BY_NAME))
 
 
-# WHEN A TOOL MAY BE CALLED, SAID ON THE TOOL ITSELF (PLAN.md §69). A model chooses a tool by reading that tool's
-# description; the server's instructions are read once and are easily outweighed by a description that says only
-# what the tool does. So every listed description opens with its condition. Reads and changes differ: a change also
-# needs the person's agreement to what will change.
-GATE_READ = ("USE ONLY when the person has named the Estimator, or asked about one of their estimates or for Scope "
-             "Items from the library. NOT for a general Salesforce, scoping, effort or cost question, and never to "
-             "gather context. ")
-GATE_WRITE = ("USE ONLY when the person has asked for this change to one of their Estimator estimates and agreed to "
-              "what will change. NEVER on your own initiative. ")
-
-
-def listed_description(tool: "Tool") -> str:
-    """A tool's description as `tools/list` gives it: the condition for calling it, then what it does."""
-    return (GATE_WRITE if tool.writes else GATE_READ) + tool.description
-
-
 def listed_names() -> tuple:
     """The names put in `tools/list`: the short list, or the whole catalogue where the environment asks for it."""
     import os

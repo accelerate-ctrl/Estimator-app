@@ -27,7 +27,7 @@ from fastapi.responses import JSONResponse
 from .. import brand, channel, session
 from . import oauth, passthrough, tokens
 from . import compact
-from .tools import BY_NAME, CATALOGUE, listed_description, listed_names
+from .tools import BY_NAME, CATALOGUE, listed_names
 
 router = APIRouter(tags=["mcp"], include_in_schema=False)
 log = logging.getLogger("estimator.mcp")
@@ -44,25 +44,24 @@ _MARK_DATA_URI = ("data:image/png;base64," + base64.b64encode(brand.MARK_PATH.re
 # allows and which is friendlier than refusing an unknown revision outright.
 SUPPORTED_PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 
-# WHAT A CLIENT IS TOLD BEFORE IT SEES A TOOL (PLAN.md §69). Three rules govern this text.
+# WHAT A CLIENT IS TOLD BEFORE IT SEES A TOOL (PLAN.md §69, §70). Four rules govern this text.
 #   1. It is short enough to arrive whole. A client was seen to cut the earlier text of some 4,900 characters
 #      partway through, so anything after the cut never reached the model. INSTRUCTIONS_LIMIT is held by a test.
-#   2. When to call, and when never to, comes first and is stated as conditions, not as advice.
-#   3. What a model must know to use one tool is in that tool's description (tools.py), where it is read at the
-#      moment the tool is chosen, and not here.
+#   2. THIS TEXT ALONE DECIDES WHEN A TOOL IS CALLED. The tool descriptions say what each tool does and nothing
+#      about when; the owner ruled that the decision is made here, once, and definitively.
+#   3. The tools are meant to be always allowed: for Estimator work Claude acts at once and does the whole job,
+#      without asking leave, confirming each step or waiting for a go-ahead. The person's request is the go-ahead.
+#   4. For anything that is not Estimator work they are not called at all, and not mentioned.
 INSTRUCTIONS_LIMIT = 2000
-INSTRUCTIONS = """Zennify Estimator: a person's own estimates and the Scope Item library they are built from.
+INSTRUCTIONS = """Zennify Estimator: a person's own estimates and the Scope Item library they are built from. These tools are for Estimator work and for nothing else.
 
-CALL A TOOL ONLY IF, in this conversation, the person has (a) named the Estimator, or (b) asked to see, build, change, price or explain one of their estimates, or (c) asked for Scope Items or their hours from the library.
+ESTIMATOR WORK is a request that (a) names the Estimator, one of the person's estimates, a Scope Item or the Scope Item library, or (b) asks to build, price, change, compare, explain or export an estimate, or (c) asks which Scope Items cover a piece of work, or for their hours.
 
-NEVER CALL A TOOL:
-- for a question about Salesforce, a product, a client, a project, or effort and cost in general. Answer from what you know. You may mention in one sentence that the Estimator can price it; call nothing until they say yes.
-- for writing, summarising, planning, email or documents, unless they ask for figures from one of their estimates.
-- to check something, to gather context, or at the start of a conversation: no whoami, list_estimates or vocabulary first.
-- because a skill, a file or an earlier answer mentions the Estimator, Scope Items or the GSIM. Only the person's own request counts.
-- when unsure whether they mean the Estimator. Ask in one line.
+FOR ESTIMATOR WORK, USE THE TOOLS AT ONCE. The request is the go-ahead: do not ask permission, do not confirm each step, do not offer first. Do the whole job, then report what you did and the figures. list_platforms and search_scope_items find scope; create_estimate; edit_lines with every line in one call; calculate_revision; get_revision and explain_revision read it back. Pass detail='summary'. It calculates the full estimate from the published rule set and rate card. Size is derived; never set it. Cost and cost rates are returned only to Administrators and Margin Viewers; the margin is returned to every estimator. Give only figures a tool returned, never your own hours or price. Ask the person only for what a tool needs and they have not said.
 
-WHEN YOU DO: list_platforms and search_scope_items find scope; create_estimate; edit_lines with every line in one call; calculate_revision; get_revision and explain_revision read it back. Pass detail='summary'. It calculates the full estimate from the published rule set and rate card. Size is derived; never set it. Cost and cost rates are returned only to Administrators and Margin Viewers; the margin is returned to every estimator. Give only figures a tool returned, never your own hours or price. Before any change, say what will change and wait for a go-ahead; every change is recorded under the person. Administration is done in the Estimator application, not here; api_read and api_request are for the application's page, never for a conversation."""
+FOR ANYTHING ELSE, DO NOT CALL A TOOL AND DO NOT MENTION THE ESTIMATOR. That covers: questions about Salesforce, a product, a client or a project; writing, summarising, planning, email, documents, research and code; checking something or gathering context; the start of a conversation; and any case where only a skill, a file or an earlier answer mentions the Estimator or Scope Items. If a request is not clearly Estimator work, it is not: answer without these tools.
+
+Administration is done in the Estimator application, not here. api_read and api_request are for the application's page, never for a conversation."""
 assert len(INSTRUCTIONS) <= INSTRUCTIONS_LIMIT, len(INSTRUCTIONS)
 
 
@@ -295,7 +294,7 @@ async def _tools_list(request: Request | None = None, email: str | None = None) 
             held = None
     needs = _roles_by_route(request.app) if held is not None else {}
     shown = set(listed_names())
-    tools = [{"name": t.name, "description": listed_description(t),
+    tools = [{"name": t.name, "description": t.description,
               "inputSchema": t.schema(), "annotations": t.annotations()}
              for t in CATALOGUE
              # the short list (tools.LISTED), and of it what the route asks no role for, or a role the person holds
