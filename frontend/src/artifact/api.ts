@@ -168,7 +168,7 @@ const COPY: Record<string, [number, string]> = {
   selection_required: [401, "Choose which Estimator app connector this page uses when Claude asks, then try again."],
   not_in_manifest: [403, "This page is not allowed to use the Estimator app connector for you. Allow it when Claude asks, then try again."],
   consent_required: [403, "This page is not allowed to use the Estimator app connector for you. Allow it when Claude asks, then try again."],
-  approval_required: [403, "This action needs your approval in Claude. Try it again and choose Allow."],
+  approval_required: [403, "Claude asked for your approval of this change and did not get it. Do it again and choose Allow; \"Always allow\" for the Estimator connector stops it asking each time."],
   blocked_by_policy: [403, "Your organisation's policy blocks this action."],
   server_unavailable: [503, "The Estimator service did not answer. It may be starting up; try again in a moment."],
   rate_limited: [429, "Too many requests. Wait a few seconds and try again."],
@@ -294,6 +294,11 @@ export async function probe(): Promise<Reach> {
  * application does not take a passing fault for a person who is not signed in. */
 let knownMe: any = null;
 
+/** Every change this page makes says it came from the page (`client: "artifact"`), so the audit log can tell a
+ * save here from a change made in a Claude chat; both arrive through the connector (PLAN.md §63, D5). It is a label
+ * and nothing else. Set once a backend has refused the argument: an older one, which is then not sent it again. */
+let clientUnknown = false;
+
 /** Set once a backend has refused `detail`: it is an older one, whose answer is the full record anyway. */
 let detailUnknown = false;
 
@@ -322,6 +327,7 @@ async function request(method: string, path: string, body?: any, form?: FormData
       return res.payload;
     }
     quietUntil = Date.now() + 60000; lastWrite = Date.now();
+    if (!clientUnknown) args.client = "artifact";
     try {
       const res = await call(SERVER, tool.name, args, { cache: false });
       try { await mcp.invalidate(SERVER); } catch { /* nothing cached */ }
@@ -343,6 +349,8 @@ async function request(method: string, path: string, body?: any, form?: FormData
     // the request is sent as it always was, and `detail` is not sent again
     if (method === "GET" && url.pathname === "/api/me" && knownMe) return knownMe;
     if (asked && err.status === 422 && /detail/i.test(JSON.stringify(err.detail ?? err.message))) { detailUnknown = true; return request(method, path, body, form); }
+    // the same for `client` on a write: refused as an unknown argument, nothing was changed, and it is sent again without it
+    if (tool.writes && !clientUnknown && err.status === 422 && /\bclient\b/i.test(JSON.stringify(err.detail ?? err.message))) { clientUnknown = true; return request(method, path, body, form); }
     throw err;
   }
 }
@@ -396,7 +404,7 @@ async function passthrough(method: string, url: URL, body?: any, form?: FormData
     if (Object.keys(fields).length) args.form = fields;
   } else if (!read && body !== undefined) args.body = body;
   // a write says it came from this page, so the audit log can tell it from a chat (a label only, never a permission)
-  if (!read) { args.client = "artifact"; quietUntil = Date.now() + 60000; lastWrite = Date.now(); }
+  if (!read) { quietUntil = Date.now() + 60000; lastWrite = Date.now(); if (!clientUnknown) args.client = "artifact"; }
   try {
     let res: any;
     if (read) res = await readOnce("api_read", args);

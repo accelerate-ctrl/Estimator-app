@@ -822,6 +822,12 @@ assert set(LISTED) <= set(BY_NAME), sorted(set(LISTED) - set(BY_NAME))
 def listed_names() -> tuple:
     """The names put in `tools/list`: the short list, or the whole catalogue where the environment asks for it."""
     import os
-    if os.environ.get("ESTIMATOR_MCP_TOOLS", "").strip().lower() == "all":
+    from . import passthrough
+    # THE SHORT LIST DEPENDS ON THE PASS-THROUGH. The Estimator page reaches every route that has no listed tool
+    # through `api_read` and `api_request`; an environment that switches the pass-through off would leave the
+    # page with seventeen tools and most of its screens with nothing to call. So without the pass-through the
+    # whole catalogue is listed, as it was before the list was shortened: the two settings cannot combine into a
+    # page that does not work.
+    if os.environ.get("ESTIMATOR_MCP_TOOLS", "").strip().lower() == "all" or not passthrough.enabled():
         return tuple(t.name for t in CATALOGUE)
     return LISTED

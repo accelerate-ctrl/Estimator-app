@@ -8189,6 +8189,40 @@ screen, a workspace and the Admin Console load on the published page, in light a
 `tsc --noEmit` clean. Not run: `make db-gate` and the backend suites (no backend file changed); `qa/artifact/walk.js`
 (its selectors follow the web screens the artifact no longer draws for Home, the workspace and the results).
 
+## The pass-through held in place for the page (2026-12-09, PLAN.md §65.8)
+
+`backend/app/mcp/tools.py` (`listed_names`: the whole catalogue when the pass-through is off);
+`frontend/src/artifact/api.ts` (`client: "artifact"` on every change, with a fallback for a backend that does not
+know it; the approval message); `backend/tests/test_mcp_tool_list.py` (two tests: the catalogue without the
+pass-through; the connector's list, the page's declaration and the generated `tools.ts` in step);
+`qa/artifact/walk.js` (reports the audit rows of the page's changes). Verified on a fresh `make db-gate`
+database: the connector's, pipeline's and golden tests 479 passed; the artifact walk, 29 screens, 0 page errors,
+16 of 16 changes audited as `client: artifact`.
+
+## The redesigned screens offered in the web application; the whole gate after pull request 42 (2026-12-09, PLAN.md §66)
+
+At the owner's instruction ("include the UI update to the web application too"). Front end and tests only: no DDL,
+engine, rule, route or connector change.
+
+`frontend/src/main.tsx`: the web build draws the redesigned screens (`frontend/src/artifact/redesign/`) for a person
+who chooses "Try the new screens" in the account menu, kept in `localStorage["estimator.screens"]`; the default is
+the build setting `VITE_ESTIMATOR_SCREENS`, `classic` unless set. `frontend/src/App.tsx`: `ScreenOverrides.menu`, one
+entry a build may add to the account menu. `e2e/tests/z_redesign.spec.ts`: ZR-01 to ZR-05. `qa/artifact/walk.js`:
+the estimating flow follows the redesigned screens (name first, an item waits for its tier, the price by its hook).
+`frontend/src/artifact/api.ts`: the merge of pull request 42 with the `client` marker keeps the fallback for a backend
+that does not know it. `RUNBOOK.md`, `PLAN.md` §66.
+
+The classic screens stay the default: with the new screens drawn for everyone the acceptance suite stopped at the
+first step of each file (5 failed, 75 not run), because it follows hooks and approved behaviours the new screens do
+not carry (PLAN.md §66.2). No test was changed to pass.
+
+Verified on a fresh database: `make db-gate` passed; the backend suite, 2609 passed; the browser suite, 90 passed
+(the 85 before and ZR-01 to ZR-05); `tsc --noEmit` clean; the web and artifact builds; the grounding checks; the
+artifact walk through `/mcp` with the nineteen tools listed: 29 screens, 0 error notices, 0 page errors, the flow to
+a calculated estimate and its export, free refinement saved with the governed figures unchanged, 16 of 16 changes
+audited as `client: artifact`, the worksheet upload staged. Not verified here: the published artifact and the
+deployed backend, which this session cannot reach.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

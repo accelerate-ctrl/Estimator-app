@@ -1,8 +1,14 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
-import App from "./App";
+import App, { type ScreenOverrides } from "./App";
 import "./styles.css";
+import "./artifact/redesign/redesign.css";
+import "./artifact/redesign/workspace.css";
+import RHome from "./artifact/redesign/Home";
+import RStudio from "./artifact/redesign/Studio";
+import RFullEstimate from "./artifact/redesign/FullEstimate";
+import RLibrary from "./artifact/redesign/Library";
 
 /** The workspace lives under /app, and the front door lives at the root.
  *
@@ -28,10 +34,38 @@ window.addEventListener("pageshow", (e) => {
   if ((e as PageTransitionEvent).persisted) window.location.reload();
 });
 
+/** Which screens a person works in: the classic ones, or the redesigned ones the Claude artifact draws.
+ *
+ * Both are the same application over the same routes; only My estimates, the workspace, the full estimate and the
+ * Scope catalogue differ. The choice is the person's, made from the account menu and kept in this browser. The
+ * build's default is VITE_ESTIMATOR_SCREENS ("classic" unless set to "new"); the acceptance suite follows the
+ * classic screens, which is why they stay the default until it follows the new ones. */
+const SCREENS_KEY = "estimator.screens";
+function chosenScreens(): "classic" | "new" {
+  let kept: string | null = null;
+  try { kept = window.localStorage.getItem(SCREENS_KEY); } catch { /* storage refused: the default */ }
+  if (kept === "new" || kept === "classic") return kept;
+  return (import.meta as any).env?.VITE_ESTIMATOR_SCREENS === "new" ? "new" : "classic";
+}
+const NEW_SCREENS = chosenScreens() === "new";
+function switchScreens(e: React.MouseEvent) {
+  e.preventDefault();
+  try { window.localStorage.setItem(SCREENS_KEY, NEW_SCREENS ? "classic" : "new"); } catch { return; }
+  window.location.assign(`${APP_BASE}/`);
+}
+const menu = (
+  <a href={`${APP_BASE}/`} role="menuitem" data-testid="screens-switch" onClick={switchScreens}>
+    {NEW_SCREENS ? "Use the classic screens" : "Try the new screens"}
+  </a>
+);
+const screens: ScreenOverrides = NEW_SCREENS
+  ? { menu, home: (me) => <RHome me={me} />, workspace: (me) => <RStudio me={me} />, results: (me) => <RFullEstimate me={me} />, catalogue: (me) => <RLibrary me={me} /> }
+  : { menu };
+
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <BrowserRouter basename={APP_BASE}>
-      <App />
+      <App screens={screens} />
     </BrowserRouter>
   </React.StrictMode>,
 );

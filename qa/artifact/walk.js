@@ -103,17 +103,22 @@ async function mcp(tool, args) {
     // the estimating flow
     await p.evaluate(() => window.estimatorGo('/')); await p.waitForTimeout(800);
     const name = 'Artifact e2e ' + Date.now();
-    await p.locator('.home .actions input').first().fill(name);
-    await p.getByRole('button', { name: 'New estimate' }).click(); await p.waitForTimeout(1500);
-    const add = p.locator('article.sc-card button', { hasText: /Add/ });
-    for (let i = 0; i < 4; i++) { await add.nth(i).click(); await p.waitForTimeout(150); }
+    // the redesigned screens: the name first, then items from the catalogue, each waiting for its tier, written one by one
+    await p.getByTestId('new-estimate').click(); await p.getByTestId('new-estimate-name').fill(name);
+    await p.getByTestId('create-estimate').click(); await p.getByTestId('zr-studio').waitFor({ timeout: 15000 });
+    await p.getByTestId('zr-search').fill('Identity'); await p.locator('[data-testid^="zr-pick-"]').first().waitFor({ timeout: 15000 });
+    for (let i = 0; i < 4; i++) {
+      await p.locator('[data-testid^="zr-pick-"]').first().click();
+      await p.locator('[data-testid^="zr-pending-tier-"]').first().selectOption('2');
+      await p.waitForFunction((n) => document.querySelector('[data-testid="zr-line-count"]')?.textContent === String(n), i + 1, { timeout: 15000 });
+    }
+    await p.waitForFunction(() => /All changes saved/.test(document.querySelector('[data-testid="zr-saved"]')?.textContent || ''), null, { timeout: 15000 });
     await p.screenshot({ path: OUT + '/e-work.png' });
-    await p.getByRole('button', { name: 'Save', exact: true }).click(); await p.waitForTimeout(2500);
-    await p.locator('button.proceed').first().click(); await p.waitForTimeout(600);
+    await p.getByTestId('zr-calculate').click(); await p.waitForTimeout(600);
     for (const [row, t] of [[0, 'Medium'], [1, 'No'], [2, 'Onshore'], [3, 'Medium']]) await p.locator('.modal.factors .setting-row').nth(row).locator('button', { hasText: t }).first().click();
-    await p.getByRole('button', { name: 'Calculate full estimate' }).click(); await p.waitForTimeout(4000);
+    await p.getByRole('button', { name: 'Calculate full estimate' }).click(); await p.getByTestId('zr-fe').waitFor({ timeout: 20000 }); await p.waitForTimeout(1500);
     await p.screenshot({ path: OUT + '/e-results.png' });
-    const headline = await p.locator('.headline').first().textContent().catch(() => null);
+    const headline = await p.getByTestId('fe-price').first().textContent().catch(() => null);
     await p.getByRole('button', { name: 'Export to Excel' }).first().click(); await p.waitForTimeout(4000);
     console.log('FLOW', JSON.stringify({ path: await p.evaluate(() => window.estimatorPath), headline, saved: await p.evaluate(() => window.__saved), notices: await p.locator('.error-notice').allTextContents() }));
     // refine freely: the page's own engine must start from the governed figures, then diverge and be saved to the database
@@ -172,7 +177,7 @@ async function mcp(tool, args) {
       await p.fill('#cx-box', 'Build the estimate from these'); await p.keyboard.press('Enter'); await p.waitForTimeout(7000);
       const build = await p.evaluate(() => window.__build);
       const made = build.built && build.built.revision ? await mcp('get_revision', { revision_id: build.built.revision }) : null;
-      console.log('BUILD', JSON.stringify({ chips, ...build, onScreen: await p.evaluate(() => window.estimatorPath), linesInDatabase: made && made.payload.lines.length, assumptionStored: made && made.payload.lines.some(l => /two knowledge sources/.test(l.deal_assumptions || '')), headline: await p.locator('#root .headline').first().textContent().catch(() => null) }));
+      console.log('BUILD', JSON.stringify({ chips, ...build, onScreen: await p.evaluate(() => window.estimatorPath), linesInDatabase: made && made.payload.lines.length, assumptionStored: made && made.payload.lines.some(l => /two knowledge sources/.test(l.deal_assumptions || '')), headline: await p.getByTestId('fe-price').first().textContent().catch(() => null) }));
       await p.screenshot({ path: OUT + '/e-built.png' });
     }
     // other platforms, the application's own explanation, a kept conversation, and follow mode
@@ -210,6 +215,9 @@ async function mcp(tool, args) {
     await p.evaluate(() => window.estimatorGo('/admin/estimating/rate-card')); await p.waitForTimeout(1800);
     await p.locator('input[type=file]').first().setInputFiles(require('path').resolve(__dirname, '../../handoff/sources/estimating/Rate_Card-2026-10-16.xlsx')); await p.waitForTimeout(3500);
     const draft = await mcp('api_read', { path: '/api/admin/estimating/rate-cards' });
+    // every change the page made says so in the audit log: client 'artifact', beside channel 'connector' (PLAN.md §63, D5)
+    const audited = ((await mcp('audit_log', { limit: 200 })).payload.events || (await mcp('audit_log', { limit: 200 })).payload.rows || []).map(e => e.detail || {}).filter(d => d.channel === 'connector');
+    console.log('AUDIT', JSON.stringify({ fromTheConnector: audited.length, saidArtifact: audited.filter(d => d.client === 'artifact').length }));
     console.log('UPLOAD', JSON.stringify({ draftCreated: !!(draft.payload && draft.payload.draft), rates: draft.payload && draft.payload.draft && (draft.payload.draft.rates || []).length, staged: await p.evaluate(() => window.__staged || 0), stagedRouteRefused: await p.evaluate(() => window.__stageRefused || 0), refusedAsNotListed: await p.evaluate(() => window.__notListed || 0), notices: await p.locator('.error-notice').allTextContents() }));
     await mcp('api_request', { method: 'DELETE', path: '/api/admin/estimating/rate-cards/draft' });
   }
