@@ -38,15 +38,7 @@ NAMES = (READ_NAME, NAME)
 METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
 MAX_FILE_BYTES = 20 * 1024 * 1024
 
-DESCRIPTION = (
-    "FOR THE ESTIMATOR PAGE, NOT FOR A CONVERSATION. Any route of the Estimator's own API, as the signed-in "
-    "person: the request the application's own screens make. In a conversation, build and change estimates with "
-    "the named tools; do not use this for administration, which is done in the application, and do not use it "
-    "where a named tool fits. `path` starts with /api/. `query` and "
-    "`body` are the route's own. `files` uploads files as multipart form data. A JSON answer is returned as it "
-    "is; a file answer is returned as {file: {filename, content_type, content_base64}}. The person's roles "
-    "decide what succeeds, and every write is recorded in the audit log under their address."
-)
+DESCRIPTION = "Call any route of the Estimator's API as the signed-in person. The Estimator application's page uses it."
 SCHEMA = {
     "type": "object", "additionalProperties": False, "required": ["method", "path"],
     "properties": {
@@ -64,12 +56,7 @@ SCHEMA = {
 }
 ANNOTATIONS = {"readOnlyHint": False, "destructiveHint": True, "idempotentHint": False}
 
-READ_DESCRIPTION = (
-    "FOR THE ESTIMATOR PAGE, NOT FOR A CONVERSATION. Read any route of the Estimator's own API, as the signed-in "
-    "person: a GET, and nothing else; what the application's own screens read. In a conversation use the named "
-    "tools. `path` starts with /api/ and `query` is the route's own. A JSON "
-    "answer is returned as it is; a file as {file: {filename, content_type, content_base64}}. It changes nothing."
-)
+READ_DESCRIPTION = "Read any route of the Estimator's API as the signed-in person (GET only). The Estimator application's page uses it."
 READ_SCHEMA = {
     "type": "object", "additionalProperties": False, "required": ["path"],
     "properties": {"path": SCHEMA["properties"]["path"], "query": SCHEMA["properties"]["query"]},

@@ -8312,6 +8312,17 @@ this environment); the release script applies it.
 Left for the owner: the image installs its dependencies unpinned, so every build can differ from the one CI tested
 (the `opentelemetry-api` break of 2026-12-04 came the same way). A lock file would make the image the tested one.
 
+## The listed tools described plainly (2026-12-09, PLAN.md §71)
+
+The owner's instruction. `backend/app/mcp/tools.py`: the seventeen listed tools' descriptions rewritten to one to
+three short sentences each (27 to 198 characters; `calculate_revision` was some 960). `backend/app/mcp/passthrough.py`:
+`api_read` and `api_request` likewise. `backend/tests/test_mcp_tool_list.py`: each listed description at most 200
+characters and three sentences, with no directive wording; `test_pipeline_gaps.py`, `test_pipeline_defects.py`: two
+assertions moved to where those facts now are (the four settings on `calculate_revision`; `summary` on the `detail`
+parameter). No tool name, parameter, response field, route, role, engine, rule or schema change.
+
+Verified on a fresh `make db-gate` database: the gate passed; the backend suite, 2610 passed.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

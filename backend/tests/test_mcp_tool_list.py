@@ -191,23 +191,25 @@ def test_the_instructions_alone_decide_when_a_tool_is_called_and_arrive_whole(cl
     import re
     named = set(re.findall(r"\b([a-z]+(?:_[a-z]+)+)\b", said)) & set(BY_NAME) | {"api_read", "api_request"}
     assert named <= set(LISTED) | set(passthrough.NAMES), sorted(named - set(LISTED) - set(passthrough.NAMES))
-    for name in passthrough.NAMES:
-        description = next(t["description"] for t in tools(client, bearer(client)) if t["name"] == name)
-        assert description.startswith("FOR THE ESTIMATOR PAGE, NOT FOR A CONVERSATION")
 
 
-def test_the_tool_descriptions_say_what_a_tool_does_and_leave_when_to_the_instructions(client, writer):
-    """The owner's ruling (PLAN.md §70): when a tool is called is decided in one place. A listed description is the
-    catalogue's own, with no condition in front of it and no request to ask or confirm first."""
-    listed = {t["name"]: t for t in tools(client, bearer(client)) if t["name"] not in passthrough.NAMES}
-    assert set(listed) == set(LISTED)
+def test_a_listed_tool_is_described_plainly_and_the_instructions_carry_the_rest(client, writer):
+    """The owner's ruling (PLAN.md §70, §71): a description says what the tool does, in a sentence or two. When to
+    call it, how to use it in a conversation and what not to do are the server instructions' to say, once."""
+    listed = {t["name"]: t for t in tools(client, bearer(client))}
+    assert set(listed) == set(LISTED) | set(passthrough.NAMES)
     for name, tool in listed.items():
-        assert tool["description"] == BY_NAME[name].description, name
-        for manual in ("USE ONLY", "agreed to what will change", "NEVER on your own initiative", "wait for", "go-ahead"):
-            assert manual not in tool["description"], (name, manual)
+        description = tool["description"]
+        if name in BY_NAME:
+            assert description == BY_NAME[name].description, name
+        assert 20 <= len(description) <= 200, (name, len(description))
+        assert description.count(". ") <= 2, name                       # two or three short sentences at most
+        for directive in ("USE ONLY", "NEVER", "NOT FOR", "In a conversation", "do not", "Do not", "must", "detail=",
+                          "go-ahead", "say so", "note the names"):
+            assert directive not in description, (name, directive)
     # a tool that only reads says so to the client, which is what lets a person allow it once and for all
     for name in ("whoami", "list_platforms", "vocabulary", "search_scope_items", "get_scope_item", "list_estimates",
-                 "get_estimate", "get_revision", "explain_revision", "try_revision_settings"):
+                 "get_estimate", "get_revision", "explain_revision", "try_revision_settings", "api_read"):
         assert listed[name]["annotations"]["readOnlyHint"] is True, name
 
 
