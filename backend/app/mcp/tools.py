@@ -143,13 +143,10 @@ _DQ_VIEW = {"type": "string", "enum": list(DQ_VIEWS),
 CATALOGUE: tuple[Tool, ...] = (
     # ------------------------------------------------------------- who and what
     Tool("whoami",
-         "The signed-in person this connector acts for, and the roles the database currently gives them. "
-         "Roles decide which of these tools will succeed, so start here when a call is refused.",
+         "The signed-in person and the roles they hold.",
          "GET", "/api/me"),
     Tool("vocabulary",
-         "The words a line may use: the library's six role names (a custom line's role is one of them), the "
-         "Fixed Estimate behaviour (quantity 1) and the known estimating-factor units. Read it before adding a "
-         "custom line rather than guessing a role.",
+         "The role names, the Fixed Estimate behaviour and the estimating-factor units a line may use.",
          "GET", "/api/reference/vocabulary"),
     Tool("legal_binding_set",
          "The sub-capabilities a Scope Item under (Platform, Group) may bind to — the legal set. An item "
@@ -168,14 +165,7 @@ CATALOGUE: tuple[Tool, ...] = (
 
     # ------------------------------------------------------------- scope items
     Tool("search_scope_items",
-         "Search the Global Scope Item Master (387 items). Filter by ONE rail only: platform/group, "
-         "or capability (l1/l2), or offering, or delivery_service. Combining rails is refused, because "
-         "the three rails are different questions and an item can answer them differently. "
-         "`q` matches words in the template name and description, not an identifier. Only APPROVED linkage "
-         "feeds the capability and offering filters. An item this does not return does not exist: never invent "
-         "one or its hours. In a conversation pass detail='summary': one row per "
-         "item (id, platform, group, name, role, the three level hours, estimating factor, primary offering); "
-         "the full answer carries every item's description and assumptions and is some 95 KB for forty items.",
+         "Search the Scope Item library by words in the name or description, filtered by one of: platform and group, capability, offering, or delivery service.",
          "GET", "/api/scope-items",
          {"platform": _STR, "group": _STR, "l1": {"type": "string", "description": "L1 capability key."},
           "l2": {"type": "string", "description": "L2 sub-capability id, e.g. P4C1.4.2."},
@@ -185,8 +175,7 @@ CATALOGUE: tuple[Tool, ...] = (
           "limit": {"type": "integer", "minimum": 1, "maximum": 500, "default": 50},
           "offset": {"type": "integer", "minimum": 0, "default": 0}}, shape="items"),
     Tool("get_scope_item",
-         "One Scope Item with all 13 supplied fields. Blank Assumptions, Estimating Factor, Scoping "
-         "Guidance or Scoping Questions are blank in the source workbook and are never filled in.",
+         "One Scope Item with all its fields.",
          "GET", "/api/scope-items/{si_id}", {"si_id": _SI}, ("si_id",)),
     Tool("scope_item_capabilities",
          "The capability trace for one item: its L4 features and the L2, L1 and L3 they roll up to, "
@@ -201,8 +190,7 @@ CATALOGUE: tuple[Tool, ...] = (
          "Only an APPROVED decision reaches the Offering rail.",
          "GET", "/api/scope-items/{si_id}/offerings", {"si_id": _SI}, ("si_id",)),
     Tool("list_platforms",
-         "The library's platforms and their Scope Item groups, with item counts: the names search_scope_items "
-         "filters by and a custom line's platform must be one of.",
+         "The library's platforms and their Scope Item groups, with item counts.",
          "GET", "/api/scope-items/platforms"),
 
     # ------------------------------------------------------------ capabilities
@@ -258,44 +246,29 @@ CATALOGUE: tuple[Tool, ...] = (
     # their estimates and no one else's — Administrator or not. There is no
     # scope parameter because there is nothing else it could be set to.
     Tool("list_estimates",
-         "Your estimates — the ones you built. Nobody else's estimates are visible through the connector.",
+         "The person's own estimates.",
          "GET", "/api/estimates",
          {"include_archived": {"type": "boolean", "default": False}}),
     Tool("get_estimate",
-         "One of your estimates with its revisions. Someone else's estimate is refused.",
+         "One of the person's estimates, with its revisions.",
          "GET", "/api/estimates/{estimate_id}", {"estimate_id": _STR}, ("estimate_id",)),
     Tool("create_estimate",
-         "Create an estimate. It starts with revision 1 in DRAFT, owned by you. The revision's four deal settings "
-         "read Medium complexity, Medium risk, not a new logo and Onshore: those are placeholders nobody has chosen "
-         "(get_revision says settings_chosen=false), and the first calculate_revision must carry all four. "
-         "Pass estimate_id — a UUID you mint yourself (for example 3f2b8c1e-5a47-4d0b-9c6e-2f1a7b8d9e10) — to make the call safe to retry: a second "
-         "call with the same id creates nothing and returns the estimate that id already names, UNCHANGED "
-         "(the name and client sent the second time are ignored, so compare what comes back). An id that "
-         "belongs to someone else is refused as ID_TAKEN.",
+         "Create an estimate with its first draft revision. An optional estimate_id (a UUID) makes the call safe to retry.",
          "POST", "/api/estimates",
          {"estimate_name": {"type": "string", "minLength": 1},
           "client_name": _STR, "estimate_id": _IDEMPOTENCY}, ("estimate_name",), writes=True),
     Tool("get_revision",
-         "One revision in full: its settings, its lines with their 13-field snapshots, and the last "
-         "calculation run with its full estimate (timeline, staffing plan by week, revenue, contingency, margin; "
-         "cost only for Administrators and Margin Viewers). A superseded revision "
-         "is readable and never editable. In a conversation pass detail='summary': the same figures in a "
-         "few KB, without the line snapshots, the hours by week and the long explanation (explain_revision "
-         "has that).",
+         "One revision: its settings, its lines and its last calculated estimate.",
          "GET", "/api/revisions/{revision_id}", {"revision_id": _STR}, ("revision_id",), shape="revision"),
     Tool("explain_revision",
-         "Why each figure of a revision's calculated estimate is what it is, in words: the rule that produced "
-         "it, what went into it and what would change it. Without topics, the list of topics (build hours, "
-         "size, weeks, each staffing row, contingency, price) with each one's value; with topics=[key, ...], "
-         "the text and working of those. It reads the stored estimate and changes nothing.",
+         "Why each figure of a revision's calculated estimate is what it is. Without topics it lists the topics; with topics it explains those.",
          "GET", "/api/revisions/{revision_id}",
          {"revision_id": _STR,
           "topics": {"type": "array", "items": {"type": "string"},
                      "description": "Topic keys from this tool's own list. Leave out to get the list."}},
          ("revision_id",), shape="explain"),
     Tool("create_revision",
-         "Open a new revision of an estimate, copying the current one. The previous revision becomes "
-         "superseded and can no longer be changed.",
+         "Open a new revision of an estimate as a copy of the current one. The previous revision becomes read-only.",
          "POST", "/api/estimates/{estimate_id}/revisions", {"estimate_id": _STR}, ("estimate_id",),
          writes=True, destructive=True),
     Tool("set_revision_settings",
@@ -313,9 +286,7 @@ CATALOGUE: tuple[Tool, ...] = (
          ("revision_id", "overall_complexity", "risk_level", "new_logo", "delivery_location"),
          writes=True),
     Tool("set_include_contingency",
-         "Save whether the estimate is shown with contingency (the \"Include contingency\" tick). It changes what "
-         "is shown, never what is calculated: no run is made and none goes stale. My Estimates, the export and "
-         "get_revision show the estimate as saved.",
+         "Save whether the estimate is shown with contingency. Nothing is recalculated.",
          "PUT", "/api/revisions/{revision_id}/settings",
          {"revision_id": _STR, "include_contingency": {"type": "boolean", "description": "True to show the estimate with contingency."}},
          ("revision_id", "include_contingency"), writes=True),
@@ -324,12 +295,7 @@ CATALOGUE: tuple[Tool, ...] = (
          "figure the rules gave, and every row that can be adjusted with the rules' hours week by week and the phases' weeks.",
          "GET", "/api/revisions/{revision_id}/staffing-adjustments", {"revision_id": _STR}, ("revision_id",)),
     Tool("set_staffing_adjustment",
-         "Adjust the weekly hours of one staffing row the rules produced, by hand: for the whole row (scope=row: every "
-         "week the rules staff it), a phase (scope=phase with phase = pre, disc, s0, build, uat, train, golive, post or "
-         "after_build), a run of weeks (scope=weeks with from_week and to_week) or one week (scope=week with week_no). "
-         "No reason is asked. Setting a week to the rules' own figure removes its adjustment. A row the rules did not "
-         "produce is refused (a role cannot be added). The estimate is recalculated at once and returned: hours, revenue, "
-         "contingency and margins follow the adjusted plan, and the rules' figures stay in full_estimate.adjustments.",
+         "Set the weekly hours of one staffing row by hand: the whole row, a phase, a run of weeks or one week. The estimate is recalculated.",
          "PUT", "/api/revisions/{revision_id}/staffing-adjustments",
          {"revision_id": _STR,
           "row_key": {"type": "string", "description": "The row's key from get_revision or list_staffing_adjustments, e.g. pm, ba, qa, sa|<platform>."},
@@ -340,20 +306,13 @@ CATALOGUE: tuple[Tool, ...] = (
           "week_no": {"type": "integer", "minimum": 1}},
          ("revision_id", "row_key", "hours", "scope"), writes=True),
     Tool("clear_staffing_adjustments",
-         "Return adjusted staffing cells to the rules' figures: one week of a row (row_key and week_no), a run of weeks "
-         "(row_key, from_week, to_week), a whole row (row_key alone) or every adjustment of the revision (no row_key). "
-         "The estimate is recalculated and returned.",
+         "Return adjusted staffing hours to the calculated figures: one week, a run of weeks, a row or the whole revision. The estimate is recalculated.",
          "DELETE", "/api/revisions/{revision_id}/staffing-adjustments",
          {"revision_id": _STR, "row_key": {"type": "string"}, "week_no": {"type": "integer", "minimum": 1},
           "from_week": {"type": "integer", "minimum": 1}, "to_week": {"type": "integer", "minimum": 1}},
          ("revision_id",), writes=True),
     Tool("try_revision_settings",
-         "Try changes: the full estimate the revision's lines would give with other deal settings, beside the "
-         "calculated one, with the difference per staffed row and on the totals. Send only the settings to vary; "
-         "any left out are the revision's own (note the names: complexity, risk, new_logo, location). Nothing is "
-         "written or recorded; apply it with set_revision_settings and calculate_revision. It varies the deal "
-         "settings only: the effect of changing a line is not known until the line is changed and the revision "
-         "calculated. In a conversation pass detail='summary'.",
+         "The estimate a revision would give with other deal settings, beside the current one. Nothing is saved.",
          "POST", "/api/revisions/{revision_id}/try",
          {"revision_id": _STR,
           "complexity": {"type": "string", "enum": ["Low", "Medium", "High"], "description": "Overall complexity to try."},
@@ -418,13 +377,7 @@ CATALOGUE: tuple[Tool, ...] = (
           "clear_override": {"type": "boolean", "default": False}},
          ("line_id",), writes=True),
     Tool("edit_lines",
-         "Add, change and remove lines of a revision in ONE call, all or nothing: the way to build an estimate or "
-         "rework it. Lists are applied in this order: remove (line ids), update (each names its line_id and only the "
-         "fields to change), add (library items by si_id), add_custom (work the library does not have). If any one "
-         "item is refused, nothing in the call is applied and the refusal says which item. A library line's hours "
-         "are its level's hours times its quantity; give adjusted_hours only where the person asked for a figure "
-         "of their own, and say so. It answers with each line added or changed (line_id, line_no, hours), the "
-         "number of lines and their total hours. Price, weeks and staffing come from calculate_revision afterwards.",
+         "Add, change and remove lines of a revision in one call. All the changes apply, or none do.",
          "POST", "/api/revisions/{revision_id}/lines/batch",
          {"revision_id": _STR,
           "add": {"type": "array", "description": "Library items to add.", "items": {"type": "object", "additionalProperties": False, "required": ["si_id"], "properties": {
@@ -462,16 +415,7 @@ CATALOGUE: tuple[Tool, ...] = (
          "Check a revision without changing it: what would stop it calculating, and why.",
          "POST", "/api/revisions/{revision_id}/validate", {"revision_id": _STR}, ("revision_id",)),
     Tool("calculate_revision",
-         "Calculate the full estimate of a revision and store it: resolved hours by role and platform, the "
-         "eight-phase timeline, the staffing plan by role and week, revenue, contingency by risk, the margin, and (for "
-         "Administrators and Margin Viewers) cost — on the active rule set and rate card, whose "
-         "versions the run records. Size is derived from the build hours. The four deal settings are chosen "
-         "here: the first calculation of a revision must carry complexity, risk, new_logo and location (note the "
-         "names); later ones may leave them out and use the stored ones. Two gates block: a scope with no build "
-         "hours, or settings never chosen, answer ESTIMATE_GATES_FAILED with every gate and no estimate. An "
-         "incomplete line, an unrecognised role or a build line on an unknown platform is reported (gates G1 to "
-         "G3, and the checks) and never blocks: the line is calculated with the hours it has. Every other check "
-         "reports and never blocks. In a conversation pass detail='summary'.",
+         "Calculate and store a revision's full estimate: timeline, staffing plan, revenue, contingency and margin. The first calculation takes the four deal settings: complexity, risk, new_logo and location.",
          "POST", "/api/revisions/{revision_id}/calculate",
          {"revision_id": _STR,
           "complexity": {"type": "string", "enum": ["Low", "Medium", "High"], "description": "Overall complexity."},

@@ -220,7 +220,8 @@ def test_d6_the_library_answers_a_conversation_compactly(client, writer):
     headers = bearer(client)
     spec = listed(client, headers)["search_scope_items"]
     assert spec["inputSchema"]["properties"]["detail"]["enum"] == ["summary", "full"]
-    assert "summary" in spec["description"]
+    # what `summary` gives is said on the parameter, not in the tool's description (PLAN.md §71)
+    assert "summary" in spec["inputSchema"]["properties"]["detail"]["description"]
 
     full = data(client, headers, "search_scope_items", platform="Financial Services Cloud", limit=40)
     assert full == data(client, headers, "search_scope_items", platform="Financial Services Cloud", limit=40, detail="full")

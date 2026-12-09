@@ -7256,3 +7256,31 @@ Not verified here: Claude's behaviour with this text in real conversations. The 
 reconnect: "build me an estimate for <work>" runs end to end with no question asked beyond what is missing; a
 general Salesforce question, with the connector on, calls nothing and does not mention the Estimator.
 
+## 71. The listed tools are described plainly (2026-12-09; the owner's instruction)
+
+**The owner:** "the tool descriptions are poor for the mcp. Please just have the tool description as they should
+describe the tool without heavily specifying the description. That should be the server-side instructions, not the
+tool description."
+
+§70 took the calling conditions off the descriptions but left them as they had grown: `calculate_revision` ran to
+some 960 characters, `edit_lines` to 730, `create_estimate` to 680, each carrying rules of use, advice for a
+conversation and notes on what not to do. Each of the nineteen listed tools now says what it does in one to three
+short sentences, 27 to 198 characters, for example:
+
+- `search_scope_items`: "Search the Scope Item library by words in the name or description, filtered by one of:
+  platform and group, capability, offering, or delivery service."
+- `edit_lines`: "Add, change and remove lines of a revision in one call. All the changes apply, or none do."
+- `calculate_revision`: "Calculate and store a revision's full estimate: timeline, staffing plan, revenue, contingency
+  and margin. The first calculation takes the four deal settings: complexity, risk, new_logo and location."
+- `api_read`: "Read any route of the Estimator's API as the signed-in person (GET only). The Estimator application's
+  page uses it."
+
+Where the guidance went: when to call a tool, and how to use the tools in a conversation, is the server
+instructions' (§70), which already say it. What a parameter means stays on the parameter (`detail`, `estimate_id`,
+the lists of `edit_lines`). What a call refuses is the refusal's own text (`ESTIMATE_GATES_FAILED` and the rest),
+given when it happens. The sixty-odd tools that are not listed keep their descriptions; they are shown only with
+`ESTIMATOR_MCP_TOOLS=all` or without the pass-through.
+
+No tool name, parameter, response field, route, role, engine, rule or schema change. A test holds each listed
+description to 200 characters, three sentences and no directive wording.
+

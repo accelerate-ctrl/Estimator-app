@@ -61,8 +61,8 @@ def test_g1_default_settings_are_shown_and_are_not_chosen(client, writer):
     assert data(client, headers, "calculate_revision", revision_id=revision_id, detail="summary")["full_estimate"]["settings"] == SETTINGS
 
     said = listed(client, headers)
-    assert "settings_chosen" in said["create_estimate"]["description"] and "must carry all four" in said["create_estimate"]["description"]
-    assert "must carry" in said["calculate_revision"]["description"]
+    # the tool that takes the four settings says so, plainly (PLAN.md §71); the refusal above is what enforces it
+    assert "The first calculation takes the four deal settings: complexity, risk, new_logo and location" in said["calculate_revision"]["description"]
     assert "not choosing" in said["set_revision_settings"]["description"] and "required together" not in said["set_revision_settings"]["description"]
 
 
