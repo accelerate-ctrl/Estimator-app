@@ -601,5 +601,10 @@ build:artifact`, then publish `frontend/dist-artifact/index.html` over the artif
 backend through the real `/mcp` endpoint (29 screens, the estimating flow, export, upload,
 refinement, live sync). Its header says how to run it.
 
+**The redesigned screens in the web application** (PLAN.md §66). A person switches from the account menu:
+"Try the new screens", and "Use the classic screens" to return; the choice is kept in that browser. To make the new
+screens the default for everyone, build the front end with `VITE_ESTIMATOR_SCREENS=new`. Do not do that before the
+acceptance suite follows them: it follows the classic screens and stops at its first steps otherwise.
+
 **Sync.** The page re-reads what is on screen every 30 seconds while it is visible, and at once
 after its own writes. It is not pushed to: a change made elsewhere can take up to 30 seconds to show.

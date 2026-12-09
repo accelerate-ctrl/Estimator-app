@@ -174,8 +174,9 @@ export function signOut() {
   window.location.replace(SIGN_OUT);
 }
 
-/** Screens a build may draw in place of the shared ones (the artifact build does; the web build passes none). */
-export type ScreenOverrides = { home?: (me: Me) => ReactNode; workspace?: (me: Me) => ReactNode; results?: (me: Me) => ReactNode; catalogue?: (me: Me) => ReactNode; catalogueLabel?: string };
+/** Screens a build may draw in place of the shared ones, and an entry of its own for the account menu. The artifact
+ * build always draws them; the web build draws them for a person who has chosen the new screens (main.tsx). */
+export type ScreenOverrides = { home?: (me: Me) => ReactNode; workspace?: (me: Me) => ReactNode; results?: (me: Me) => ReactNode; catalogue?: (me: Me) => ReactNode; catalogueLabel?: string; menu?: ReactNode };
 
 export default function App({ screens }: { screens?: ScreenOverrides } = {}) {
   const [me, setMe] = useState<Me | null>(null);
@@ -221,7 +222,7 @@ export default function App({ screens }: { screens?: ScreenOverrides } = {}) {
 
   return (
     <div>
-      <Topbar me={me} release={release} catalogueLabel={screens?.catalogueLabel} />
+      <Topbar me={me} release={release} catalogueLabel={screens?.catalogueLabel} menu={screens?.menu} />
       <Routes>
         <Route path="/" element={screens?.home ? screens.home(me) : <Home me={me} />} />
         <Route path="/catalogue" element={screens?.catalogue ? screens.catalogue(me) : <Framed><ScopeCatalogue /></Framed>} />
@@ -278,7 +279,7 @@ function Framed({ children }: { children: React.ReactNode }) {
  * account that is not an Administrator sees no Admin Console link, because
  * there is nothing behind it for them.
  */
-function Topbar({ me, release, catalogueLabel = "Scope catalogue" }: { me: Me; release: any; catalogueLabel?: string }) {
+function Topbar({ me, release, catalogueLabel = "Scope catalogue", menu }: { me: Me; release: any; catalogueLabel?: string; menu?: ReactNode }) {
   const nav = useNavigate();
   const { pathname } = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -351,6 +352,7 @@ function Topbar({ me, release, catalogueLabel = "Scope catalogue" }: { me: Me; r
             <Link to="/catalogue" role="menuitem" onClick={() => setMenuOpen(false)}>{catalogueLabel}</Link>
             <Link to="/analytics" role="menuitem" onClick={() => setMenuOpen(false)}>Analytics</Link>
             {admin && <Link to="/admin" role="menuitem" onClick={() => setMenuOpen(false)}>Admin Console</Link>}
+            {menu}
             <a
               className="out"
               href={SIGN_OUT}

@@ -7032,3 +7032,42 @@ passed. **Still true and not changed:** `api_request` can call any route the per
 included; it is described as the page's and the instructions tell Claude not to use it for administration, which
 steers and does not prevent. Preventing it needs the connector to know the page from a chat, which it cannot today.
 
+## 66. The redesigned screens in the web application, as a person's choice (2026-12-09; built and tested locally)
+
+**Asked for by the owner:** "Include the UI update to the web application too", after the artifact's redesigned
+screens (pull request 42) were published and merged.
+
+### 66.1 What is built
+
+The four redesigned screens (My estimates, the workspace, the full estimate, the Scope catalogue) are the same
+components in both builds: `frontend/src/artifact/redesign/`. The artifact always draws them. The web application
+draws them for a person who chooses **Try the new screens** in the account menu; **Use the classic screens** returns.
+The choice is kept in that browser (`localStorage["estimator.screens"]`), and the build's default is the setting
+`VITE_ESTIMATOR_SCREENS` (`classic` unless set to `new`). No route, no API call, no DDL and no engine code changes:
+both sets of screens read and write the same routes, so an estimate made in one opens in the other (ZR-04).
+
+### 66.2 Why the classic screens stay the default, and what changing that takes
+
+The browser acceptance suite (`e2e/tests/`, PRD-AC-001 onwards, REF-UI, LT-01) follows the classic screens. With the
+new screens drawn for everyone it stops at the first step of each file, because the new screens do not carry the
+hooks and several of the behaviours those criteria describe: the catalogue's three rails with their distinct counts
+and the trace panel, the unsaved draft at `/estimates/new` with Save, the wording of the saved hint, the working
+total, the breadcrumbs, the results' headline and stat tiles by their approved names. Some of these are presentation
+and some are approved requirements. Making the new screens the default is therefore a plan change, not a switch:
+each acceptance criterion is either met by the new screens (and its test moved to them) or withdrawn by the owner.
+Until then nothing approved is removed from the web application, and no test is weakened.
+
+### 66.3 What holds the new screens
+
+`e2e/tests/z_redesign.spec.ts`, five tests, run in the gate with the rest: ZR-01 the switch and its default; ZR-02 an
+estimate named, scoped, calculated and read back as an estimator, each figure held to the API's own, the cost never
+shown; ZR-03 the Scope catalogue page by its four ways in, with no write sent; ZR-04 the same estimate in the classic
+screens; ZR-05 the cost shown to a margin viewer, the API's own figure. `qa/artifact/walk.js` now follows the
+redesigned flow in the artifact build.
+
+### 66.4 For the owner
+
+1. Whether the new screens become the web application's default, and so which acceptance criteria move and which go.
+2. The catalogue search reads names and descriptions, not identifiers, in both sets of screens (the API's `q`). An
+   identifier typed into the new search finds nothing. Left as it is; a change would be to the API.
+
