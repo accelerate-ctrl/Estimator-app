@@ -41,6 +41,8 @@ async function mcp(tool, args) {
     window.__other = [];
     const call = async (s, t, a) => { if (s !== (window.__NAME || 'Estimator app')) { window.__other.push(s + '.' + t + ' ' + JSON.stringify(a)); if (s !== 'Google Drive') throw { code: 'server_not_connected', server: s }; return { payload: { files: [{ id: 'f1', name: 'Northwind RFP.pdf' }] } }; }
       if (window.__OLD && /^(api_read|api_request|.*_prototype_estimates?)$/.test(t)) throw { code: 'blocked_by_policy', server: s };
+      // the app calls only a tool the connector lists (the backend's own tools/list); another name is refused before the backend is asked
+      if (window.__LISTED && !window.__LISTED.includes(t)) { window.__notListed = (window.__notListed || 0) + 1; throw { code: 'blocked_by_policy', server: s, message: 'not listed' }; }
       // ESTIMATOR_STAGE=refuse: a view that offers the staged file route and then refuses it, as an organisation's settings can
       // a file staged by the Claude app arrives at the connector as its base64, as the real app delivers it (the default here)
       if (window.__STAGE !== 'refuse' && a && Array.isArray(a.files)) for (const f of a.files) if (f && f.content_base64 && f.content_base64.$file) {
@@ -49,7 +51,7 @@ async function mcp(tool, args) {
       if (window.__STAGE === 'refuse' && (a?.files || []).some(f => f && typeof f.content_base64 === 'object')) { window.__stageRefused = (window.__stageRefused || 0) + 1; throw { code: 'blocked_by_policy', server: s, message: 'blocked' }; }   // a backend that does not offer the new tools
       const r = await window.__mcp(t, a); if (r.error) throw r.error; return { payload: r.payload }; };
     // a watch re-reads every 2 seconds here (30 in the Claude app), so the walk can see a change made elsewhere arrive
-    const mcp = { callTool: call, invalidate: async () => {}, listTools: async () => ({ servers: [{ server: (window.__NAME || 'Estimator app'), authStatus: 'connected', tools: [] }, { server: 'Google Drive', authStatus: 'connected', tools: [{ name: 'search_files', description: 'Search files in Drive', annotations: { readOnlyHint: true } }] }], fileArgs: window.__STAGE !== 'inline' }), describeTool: async () => ({ description: 'Search files', inputSchema: { type: 'object', properties: { query: { type: 'string' } } } }),
+    const mcp = { callTool: call, invalidate: async () => {}, listTools: async () => ({ servers: [{ server: (window.__NAME || 'Estimator app'), authStatus: 'connected', tools: (window.__HIDE_LIST ? [] : (window.__LISTED || [])).map(name => ({ name, description: '' })) }, { server: 'Google Drive', authStatus: 'connected', tools: [{ name: 'search_files', description: 'Search files in Drive', annotations: { readOnlyHint: true } }] }], fileArgs: window.__STAGE !== 'inline' }), describeTool: async () => ({ description: 'Search files', inputSchema: { type: 'object', properties: { query: { type: 'string' } } } }),
       watchTool: (s, t, a, h) => { const once = () => call(s, t, a).then(r => h({ type: 'data', result: r }), e => h({ type: 'error', error: e })); once(); const id = setInterval(once, 2000); return () => clearInterval(id); } };
     const downloads = { save: async (x) => { window.__saved.push(x.filename + ':' + (x.data.byteLength ?? x.data.length)); return { status: 'saved' }; } };
     const sample = Object.assign(async (i, o) => { window.__asked = { modelTier: o.modelTier }; return window.__sampleImpl(i, o); }, { json: async () => [], limits: async () => ({ tools: { maxCount: 32 }, modelTiers: ['default', 'complex', 'quick', 'inherit'] }) });
@@ -65,6 +67,13 @@ async function mcp(tool, args) {
   if (process.env.ESTIMATOR_CONNECTOR) await p.addInitScript((n) => { window.__NAME = n; }, process.env.ESTIMATOR_CONNECTOR);
   // ESTIMATOR_STAGE: how an upload travels. Unset: staged by the app, as in Claude. 'refuse': the staged route is refused. 'inline': the view offers none.
   if (process.env.ESTIMATOR_STAGE) await p.addInitScript((m) => { window.__STAGE = m; }, process.env.ESTIMATOR_STAGE);
+  // what the connector lists for this person, read from the backend itself, so the page is walked against the real list
+  const listed = await fetch('http://127.0.0.1:8000/mcp', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + TOKEN },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 0, method: 'tools/list' }) }).then(r => r.json()).then(j => j.result.tools.map(t => t.name));
+  console.log('LISTED', listed.length, 'tools:', listed.join(' '));
+  await p.addInitScript((names) => { window.__LISTED = names; }, listed);
+  // ESTIMATOR_LIST=hidden: the app does not tell the page which tools are listed, and refuses the others when called
+  if (process.env.ESTIMATOR_LIST === 'hidden') await p.addInitScript(() => { window.__HIDE_LIST = true; });
   await p.addInitScript(INIT);
   await p.goto('file://' + ARTIFACT); await p.waitForFunction(() => !!window.estimatorGo, null, { timeout: 15000 });
   const report = [];
@@ -201,7 +210,7 @@ async function mcp(tool, args) {
     await p.evaluate(() => window.estimatorGo('/admin/estimating/rate-card')); await p.waitForTimeout(1800);
     await p.locator('input[type=file]').first().setInputFiles(require('path').resolve(__dirname, '../../handoff/sources/estimating/Rate_Card-2026-10-16.xlsx')); await p.waitForTimeout(3500);
     const draft = await mcp('api_read', { path: '/api/admin/estimating/rate-cards' });
-    console.log('UPLOAD', JSON.stringify({ draftCreated: !!(draft.payload && draft.payload.draft), rates: draft.payload && draft.payload.draft && (draft.payload.draft.rates || []).length, staged: await p.evaluate(() => window.__staged || 0), stagedRouteRefused: await p.evaluate(() => window.__stageRefused || 0), notices: await p.locator('.error-notice').allTextContents() }));
+    console.log('UPLOAD', JSON.stringify({ draftCreated: !!(draft.payload && draft.payload.draft), rates: draft.payload && draft.payload.draft && (draft.payload.draft.rates || []).length, staged: await p.evaluate(() => window.__staged || 0), stagedRouteRefused: await p.evaluate(() => window.__stageRefused || 0), refusedAsNotListed: await p.evaluate(() => window.__notListed || 0), notices: await p.locator('.error-notice').allTextContents() }));
     await mcp('api_request', { method: 'DELETE', path: '/api/admin/estimating/rate-cards/draft' });
   }
   console.log('tools used:', Object.entries(calls).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + '×' + v).join(' '));

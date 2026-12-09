@@ -25,7 +25,18 @@ def refused(http, headers, name, /, **arguments) -> dict:
 
 
 def listed(client, headers) -> dict:
-    return {t["name"]: t for t in rpc(client, headers, "tools/list").json()["result"]["tools"]}
+    """Every tool's definition as the connector gives it. A person is listed a short list (PLAN.md §65); these
+    tests are about the definitions of tools on and off it, so the whole catalogue is asked for."""
+    import os
+    before = os.environ.get("ESTIMATOR_MCP_TOOLS")
+    os.environ["ESTIMATOR_MCP_TOOLS"] = "all"
+    try:
+        return {t["name"]: t for t in rpc(client, headers, "tools/list").json()["result"]["tools"]}
+    finally:
+        if before is None:
+            os.environ.pop("ESTIMATOR_MCP_TOOLS", None)
+        else:
+            os.environ["ESTIMATOR_MCP_TOOLS"] = before
 
 
 @pytest.fixture

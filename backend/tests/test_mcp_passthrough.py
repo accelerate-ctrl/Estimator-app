@@ -35,6 +35,7 @@ def refused(body) -> dict:
 
 def test_an_environment_can_switch_it_off(client, writer, steward, monkeypatch):
     monkeypatch.setenv("ESTIMATOR_MCP_PASSTHROUGH", "0")
+    monkeypatch.setenv("ESTIMATOR_MCP_TOOLS", "all")
     headers = bearer(client)
     everything = [t["name"] for t in rpc(client, bearer(client, email="steward@zennify.com"), "tools/list").json()["result"]["tools"]]
     assert len(everything) == len(CATALOGUE)                                    # an Administrator's list: the catalogue and nothing more

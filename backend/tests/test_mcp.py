@@ -247,7 +247,8 @@ def test_a_notification_is_accepted_and_answered_with_nothing(client, writer):
     assert r.content == b""
 
 
-def test_tools_list_is_well_formed_and_marks_the_writers(client, writer, steward):
+def test_tools_list_is_well_formed_and_marks_the_writers(client, writer, steward, monkeypatch):
+    monkeypatch.setenv("ESTIMATOR_MCP_TOOLS", "all")          # every definition, not the short list a person is shown (PLAN.md §65)
     # as an Administrator, who is listed every tool; a person with fewer roles is listed fewer (test_mcp_tool_list.py)
     tools = rpc(client, bearer(client, email="steward@zennify.com"), "tools/list").json()["result"]["tools"]
     # the catalogue, and the two pass-through tools that are on unless an environment turns them off (PLAN.md §57)

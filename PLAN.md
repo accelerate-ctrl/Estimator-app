@@ -6943,3 +6943,75 @@ tool is absent if and only if its route requires a role, and that each absent to
 a granted role adds its tools; the instructions. Three earlier tests that assumed one list for everyone now ask as
 an Administrator. The connector's and the pipeline's suites together: 419 passed, on a fresh `make db-gate`
 database.
+
+## 65. A short list of tools, for building and changing an estimate end to end (2026-12-09; built and tested locally)
+
+**The owner, after §64 brought the list to 42:** "reduce the tools or merge the ones that are the same. 42 is
+still long. focus more on the tools essential for building the estimates in full. Admin activities to be done
+within the app. The tools remaining should be able to build change and edit the estimates efficiently end to end."
+
+**65.1 What a person is listed: 19 tools, where it was 82.** `tools.LISTED` in `backend/app/mcp/tools.py`:
+
+| For | Tools |
+|---|---|
+| Who the connector acts as | `whoami` |
+| The library | `list_platforms`, `vocabulary`, `search_scope_items`, `get_scope_item` |
+| Estimates and their revisions | `list_estimates`, `get_estimate`, `create_estimate`, `create_revision` |
+| The lines | `edit_lines` (new) |
+| The price | `calculate_revision`, `try_revision_settings` |
+| Reading it | `get_revision`, `explain_revision` |
+| What is shown, and the plan | `set_include_contingency`, `set_staffing_adjustment`, `clear_staffing_adjustments` |
+| The Estimator page's own way in | `api_read`, `api_request` |
+
+Eight of them write. Nothing of the administration is listed, for anyone, an Administrator included: the
+library's review, the rule set and rate card, people and roles, imports and analytics are done in the
+application. The same list for every person; the rule of §64 still applies to it.
+
+**65.2 What was merged.** Five tools for the lines (`add_line`, `add_custom_line`, `update_line`, `remove_line`,
+`clear_revision_lines`) are one, `edit_lines`. Left off the list because another listed tool already says it:
+`set_revision_settings` (`calculate_revision` carries the settings), `validate_revision` and
+`list_staffing_adjustments` (`get_revision` carries the gates and the adjustments), `current_release`. Left off
+because they are not needed to build an estimate: the capability and offering look-ups, and the page's document
+store.
+
+**65.3 `edit_lines`: several line changes in one call, all or nothing.** A new route,
+`POST /api/revisions/{revision_id}/lines/batch`, taking `remove`, `update`, `add` and `add_custom`, applied in
+that order, at most 200 items. It has no rules of its own: each item is handed to the function the single-line
+route uses, in the request's one transaction, so every refusal, snapshot, event and audit row is the one a single
+call would have produced. If any item is refused nothing is kept, and the refusal names the item (`item`: the
+list and the position). A library line may carry `adjusted_hours` as it is added. A line named in `update` or
+`remove` must be a line of that revision. It answers with each line added or changed, the number of lines and
+their hours, and whether the calculation is now stale. Building a thirty-line estimate was thirty calls and is one.
+No DDL; `docs/openapi.json` gains the route; two refusal codes (`NOTHING_TO_CHANGE`, `TOO_MANY_CHANGES`).
+
+**65.4 Nothing is removed.** Every tool of the catalogue is still answered when called by name, with the roles
+enforced by its route as before: a saved conversation that names an older tool, or a script, works.
+`ESTIMATOR_MCP_TOOLS=all` on the service lists the whole catalogue again (by the rule of §64) without a release.
+
+**65.5 The Estimator page.** The app in which the page runs calls only tools the connector lists, so a page
+that asks for `add_line` by name would be refused once the list is short. The page now asks the connector which
+tools it lists (`learnTools` in `frontend/src/artifact/api.ts`) and sends a request whose named tool is not
+listed through the pass-through, which serves every route; and where it was not told and a tool is refused, it
+sends the request once more that way (nothing reached the Estimator the first time). So the same page works
+with a backend that lists everything and one that lists nineteen. Its declaration
+(`frontend/artifact.capabilities.json`) now names the nineteen, so the "allow" window a person sees is short too.
+
+**65.6 The order of rollout matters.** The page that is published today asks for tools by name and has no such
+fallback. (1) Publish the page built from this commit, and re-declare its tools. (2) Then deploy the backend. In
+the other order the published page loses its line editing and its Admin Console until it is republished;
+`ESTIMATOR_MCP_TOOLS=all` restores it at once if that happens. (3) Each person reconnects the connector.
+
+**65.7 The instructions** name the short path (find the scope, `create_estimate`, `edit_lines`,
+`calculate_revision`, read, change, recalculate) and say that administration is done in the application. The two
+pass-through tools are described as the page's and not a conversation's.
+
+**Tested (fresh `make db-gate` database).** `backend/tests/test_mcp_tool_list.py`, 6 tests: the list and what
+is on it; an estimate found, built in one call, priced, read, explained, tried, changed, re-priced, adjusted and
+revised using only listed tools; all-or-nothing with the item named, the limits, another revision's line, the
+audit rows and a repeated `line_id`; an unlisted tool still answered; the whole catalogue by setting; the
+instructions. The connector's, the pipeline's and the golden tests together: 477 passed. The grounding checks: 34.
+The page, rebuilt, walked by `qa/artifact/walk.js` against the backend's real list of nineteen: 29 screens, the
+estimating flow, export, a build from four files, a staged upload, refinement, 0 page errors; and again with the
+list withheld from the page, so that refused tools had to fall back: the same. **Not tested:** in Claude itself,
+where the app, not this stand-in, decides which tools a page may call; a Claude chat building an estimate with
+`edit_lines`.

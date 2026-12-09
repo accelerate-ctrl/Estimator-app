@@ -35,6 +35,13 @@ Open the artifact, allow the Estimator app connector when Claude asks, and allow
 connectors (Google Drive, Google Sheets, Gamma, Exa, Atlassian) are asked for only when Claude first uses one, and
 only people who have added that connector are asked.
 
+## When the connector's list of tools changes (PLAN.md §65)
+
+The page asks the connector which tools it lists and sends everything else through the pass-through, so it works
+with a short list and a long one. A page built before 2026-12-09 does not: it asks for tools by name. **Publish
+the page first, then deploy a backend that lists fewer tools.** Declare `frontend/artifact.capabilities.json` as
+it is in that commit (for the team account, without the `Estimator app` entry): it names the nineteen.
+
 ## After a change to the application
 
 Rebuild and publish the file over the existing artifact. If `backend/app/mcp/tools.py` changed, run

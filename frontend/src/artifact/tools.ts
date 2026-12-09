@@ -54,7 +54,8 @@ export const TOOLS: ConnectorTool[] = [
    "q": "string"
   },
   "required": [],
-  "writes": false
+  "writes": false,
+  "full": true
  },
  {
   "name": "get_scope_item",
@@ -453,6 +454,22 @@ export const TOOLS: ConnectorTool[] = [
   },
   "required": [
    "line_id"
+  ],
+  "writes": true
+ },
+ {
+  "name": "edit_lines",
+  "method": "POST",
+  "path": "/api/revisions/{revision_id}/lines/batch",
+  "props": {
+   "add": "array",
+   "add_custom": "array",
+   "remove": "array",
+   "revision_id": "string",
+   "update": "array"
+  },
+  "required": [
+   "revision_id"
   ],
   "writes": true
  },

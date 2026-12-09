@@ -129,6 +129,7 @@ lists every gate). Someone else's estimate answers `FORBIDDEN` (403) with nothin
 | `NORMALISED` | — | `importing.py` |  |
 | `NOTHING_TO_ADD` | 422 | `modules/scope_item_admin.py` | Name at least one sub-capability to bring into the Group. |
 | `NOTHING_TO_ANSWER` | 409 | `modules/console.py` | That run succeeded. Only a failure can be answered. |
+| `NOTHING_TO_CHANGE` | 422 | `modules/estimates.py` | Send at least one line to add, change or remove. |
 | `NOTHING_TO_CLEAR` | 409 | `modules/estimates.py` | This revision has no lines to remove. |
 | `NOTHING_TO_CONFIRM` | 409 | `modules/offering_review.py` | … has no automatic or unconfirmed decision to confirm. |
 | `NOTHING_TO_REVERT` | 409 | `modules/offering_governance.py` | … has no automatic decision awaiting confirmation. |
@@ -178,6 +179,7 @@ lists every gate). Someone else's estimate answers `FORBIDDEN` (403) with nothin
 | `RATE_CARD_INVALID` | 422 | `modules/estimating_admin.py` | The draft does not price every role the rules staff. |
 | `RATIO_CAPPED` | — | `modules/full_estimate.py` |  |
 | `REFERENCE_VIOLATION` | 409 | `errors.py` | This change refers to a row that does not exist, or something still depends on this row. |
+| `REFUSED` | — | `modules/estimates.py` | …[…]: … Nothing in this request was applied. |
 | `REQUEST_CLOSED` | 409 | `modules/console.py` | This request is already …. |
 | `REQUEST_NOT_FOUND` | 404 | `modules/console.py` | No such access request. |
 | `REQUIRED` | — | `importing.py` |  |
@@ -213,6 +215,7 @@ lists every gate). Someone else's estimate answers `FORBIDDEN` (403) with nothin
 | `TABLE_REQUIRED` | 422 | `modules/analytics.py` | Name the table to download (table=…). |
 | `TOO_LARGE` | 413 | `mcp/server.py` |  |
 | `TOO_MANY_BINDINGS` | — | `importing.py` |  |
+| `TOO_MANY_CHANGES` | 422 | `modules/estimates.py` | One request changes at most … lines; this one has …. Send them in parts. |
 | `TOTALS` | — | `modules/full_estimate.py` |  |
 | `UNKNOWN_ACCURACY` | 422 | `modules/offering_review.py` | accuracy must be one of …. |
 | `UNKNOWN_CAPABILITY` | 422 | `modules/estimates.py` |  |

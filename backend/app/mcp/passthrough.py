@@ -39,9 +39,10 @@ METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
 MAX_FILE_BYTES = 20 * 1024 * 1024
 
 DESCRIPTION = (
-    "Any route of the Estimator's own API, as the signed-in person: the same request the web application "
-    "makes. Use a named tool when one fits; this is for everything the named tools do not cover (the Admin "
-    "Console, analytics, the rule set and rate card, exports, imports). `path` starts with /api/. `query` and "
+    "FOR THE ESTIMATOR PAGE, NOT FOR A CONVERSATION. Any route of the Estimator's own API, as the signed-in "
+    "person: the request the application's own screens make. In a conversation, build and change estimates with "
+    "the named tools; do not use this for administration, which is done in the application, and do not use it "
+    "where a named tool fits. `path` starts with /api/. `query` and "
     "`body` are the route's own. `files` uploads files as multipart form data. A JSON answer is returned as it "
     "is; a file answer is returned as {file: {filename, content_type, content_base64}}. The person's roles "
     "decide what succeeds, and every write is recorded in the audit log under their address."
@@ -64,9 +65,9 @@ SCHEMA = {
 ANNOTATIONS = {"readOnlyHint": False, "destructiveHint": True, "idempotentHint": False}
 
 READ_DESCRIPTION = (
-    "Read any route of the Estimator's own API, as the signed-in person: a GET, and nothing else. Use a named "
-    "tool when one fits; this reads everything the named tools do not cover (the Admin Console, analytics, the "
-    "rule set and rate card, a file to download). `path` starts with /api/ and `query` is the route's own. A JSON "
+    "FOR THE ESTIMATOR PAGE, NOT FOR A CONVERSATION. Read any route of the Estimator's own API, as the signed-in "
+    "person: a GET, and nothing else; what the application's own screens read. In a conversation use the named "
+    "tools. `path` starts with /api/ and `query` is the route's own. A JSON "
     "answer is returned as it is; a file as {file: {filename, content_type, content_base64}}. It changes nothing."
 )
 READ_SCHEMA = {

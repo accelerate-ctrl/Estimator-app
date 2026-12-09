@@ -147,9 +147,9 @@ CATALOGUE: tuple[Tool, ...] = (
          "Roles decide which of these tools will succeed, so start here when a call is refused.",
          "GET", "/api/me"),
     Tool("vocabulary",
-         "What the governed forms may say: the six Role names a proposed Scope Item must use, the "
-         "Fixed Estimate behaviour and the known estimating-factor units. Call this before "
-         "propose_scope_item rather than guessing a Role.",
+         "The words a line may use: the library's six role names (a custom line's role is one of them), the "
+         "Fixed Estimate behaviour (quantity 1) and the known estimating-factor units. Read it before adding a "
+         "custom line rather than guessing a role.",
          "GET", "/api/reference/vocabulary"),
     Tool("legal_binding_set",
          "The sub-capabilities a Scope Item under (Platform, Group) may bind to — the legal set. An item "
@@ -199,7 +199,8 @@ CATALOGUE: tuple[Tool, ...] = (
          "Only an APPROVED decision reaches the Offering rail.",
          "GET", "/api/scope-items/{si_id}/offerings", {"si_id": _SI}, ("si_id",)),
     Tool("list_platforms",
-         "The GSIM Platforms and their Scope Item Groups, with item counts.",
+         "The library's platforms and their Scope Item groups, with item counts: the names search_scope_items "
+         "filters by and a custom line's platform must be one of.",
          "GET", "/api/scope-items/platforms"),
 
     # ------------------------------------------------------------ capabilities
@@ -414,6 +415,44 @@ CATALOGUE: tuple[Tool, ...] = (
           "role": {"type": "string", "description": "The role this library line counts as on this estimate: one of the rule set's four scope roles (Developer, Consultant, Change Management Consultant, Data Architect), or the item's own library role to go back to it. The library item is never changed."},
           "clear_override": {"type": "boolean", "default": False}},
          ("line_id",), writes=True),
+    Tool("edit_lines",
+         "Add, change and remove lines of a revision in ONE call, all or nothing: the way to build an estimate or "
+         "rework it. Lists are applied in this order: remove (line ids), update (each names its line_id and only the "
+         "fields to change), add (library items by si_id), add_custom (work the library does not have). If any one "
+         "item is refused, nothing in the call is applied and the refusal says which item. A library line's hours "
+         "are its level's hours times its quantity; give adjusted_hours only where the person asked for a figure "
+         "of their own, and say so. It answers with each line added or changed (line_id, line_no, hours), the "
+         "number of lines and their total hours. Price, weeks and staffing come from calculate_revision afterwards.",
+         "POST", "/api/revisions/{revision_id}/lines/batch",
+         {"revision_id": _STR,
+          "add": {"type": "array", "description": "Library items to add.", "items": {"type": "object", "additionalProperties": False, "required": ["si_id"], "properties": {
+              "si_id": _SI,
+              "selected_complexity": {"type": "integer", "minimum": 1, "maximum": 3, "default": 2, "description": "The level: 1 low, 2 medium, 3 high."},
+              "quantity": {"type": "number", "exclusiveMinimum": 0, "default": 1, "description": "What the item's estimating factor counts; 1 for a Fixed Estimate."},
+              "role": {"type": "string", "description": "Only to count the line as another of the rule set's scope roles than the library's."},
+              "deal_assumptions": _STR, "story_name": _STR,
+              "adjusted_hours": {"type": "number", "minimum": 0, "description": "The line's hours in place of level times quantity, where the person gave a figure."},
+              "adjustment_reason": _STR, "line_id": _IDEMPOTENCY}}},
+          "add_custom": {"type": "array", "description": "Lines for work no library item covers.", "items": {"type": "object", "additionalProperties": False, "required": ["template_name", "platform", "role"], "properties": {
+              "template_name": {"type": "string", "minLength": 1, "description": "The line's name."},
+              "platform": {"type": "string", "description": "A platform the library knows (list_platforms)."},
+              "role": {"type": "string", "description": "One of the library's roles (vocabulary)."},
+              "level_1_hours": {"type": "number", "minimum": 0}, "level_2_hours": {"type": "number", "minimum": 0}, "level_3_hours": {"type": "number", "minimum": 0},
+              "selected_complexity": {"type": "integer", "minimum": 1, "maximum": 3, "default": 2},
+              "quantity": {"type": "number", "exclusiveMinimum": 0, "default": 1},
+              "description": _STR, "assumptions": _STR, "estimating_factor": _STR, "story_name": _STR, "line_id": _IDEMPOTENCY}}},
+          "update": {"type": "array", "description": "Changes to lines of this revision; send only what changes.", "items": {"type": "object", "additionalProperties": False, "required": ["line_id"], "properties": {
+              "line_id": _STR,
+              "selected_complexity": {"type": "integer", "minimum": 1, "maximum": 3},
+              "quantity": {"type": "number", "exclusiveMinimum": 0},
+              "adjusted_hours": {"type": "number", "minimum": 0}, "adjustment_reason": _STR,
+              "clear_override": {"type": "boolean", "description": "True to remove adjusted hours and return to level times quantity."},
+              "role": _STR, "deal_assumptions": _STR, "story_name": _STR,
+              "template_name": {"type": "string", "description": "A custom line's name."},
+              "platform": {"type": "string", "description": "A custom line's platform."},
+              "level_1_hours": {"type": "number", "minimum": 0}, "level_2_hours": {"type": "number", "minimum": 0}, "level_3_hours": {"type": "number", "minimum": 0}}}},
+          "remove": {"type": "array", "description": "Ids of lines of this revision to remove.", "items": _STR}},
+         ("revision_id",), writes=True, destructive=True),
     Tool("remove_line",
          "Remove a line from a revision.",
          "DELETE", "/api/lines/{line_id}", {"line_id": _STR}, ("line_id",), writes=True, destructive=True),
@@ -764,3 +803,25 @@ CATALOGUE: tuple[Tool, ...] = (
 )
 
 BY_NAME = {t.name: t for t in CATALOGUE}
+
+# THE TOOLS A PERSON IS LISTED (PLAN.md §65): what building, changing and reading an estimate end to end takes,
+# and nothing else. Everything else in the catalogue is still answered when called (the Estimator page calls the
+# application through the pass-through, and a saved conversation may name an older tool), but it is not put in
+# front of Claude or in front of the person to approve. Administration is done in the application.
+# ESTIMATOR_MCP_TOOLS=all lists the whole catalogue again, without a release.
+LISTED = (
+    "whoami",
+    "list_platforms", "vocabulary", "search_scope_items", "get_scope_item",          # the library
+    "list_estimates", "get_estimate", "create_estimate", "create_revision",          # estimates and their revisions
+    "get_revision", "edit_lines", "calculate_revision", "try_revision_settings", "explain_revision",
+    "set_include_contingency", "set_staffing_adjustment", "clear_staffing_adjustments",
+)
+assert set(LISTED) <= set(BY_NAME), sorted(set(LISTED) - set(BY_NAME))
+
+
+def listed_names() -> tuple:
+    """The names put in `tools/list`: the short list, or the whole catalogue where the environment asks for it."""
+    import os
+    if os.environ.get("ESTIMATOR_MCP_TOOLS", "").strip().lower() == "all":
+        return tuple(t.name for t in CATALOGUE)
+    return LISTED

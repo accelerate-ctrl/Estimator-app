@@ -27,7 +27,7 @@ from fastapi.responses import JSONResponse
 from .. import brand, channel, session
 from . import oauth, passthrough, tokens
 from . import compact
-from .tools import BY_NAME, CATALOGUE
+from .tools import BY_NAME, CATALOGUE, listed_names
 
 router = APIRouter(tags=["mcp"], include_in_schema=False)
 log = logging.getLogger("estimator.mcp")
@@ -62,6 +62,16 @@ gather context:
   has asked for something these tools are needed for;
 - when it is unclear whether they want the Estimator, ask them in one line, and do not call a tool to
   find out.
+
+WHAT THESE TOOLS ARE FOR: building, changing and reading a person's own estimates, end to end. The usual
+path is short. Find the scope: list_platforms, then search_scope_items with detail='summary' (get_scope_item
+for one item's detail). Make the estimate: create_estimate, then edit_lines with every line in one call.
+Price it: calculate_revision with detail='summary' (the first one carries complexity, risk, new_logo and
+location). Read and explain it: get_revision, explain_revision, try_revision_settings. Change it:
+edit_lines again, then calculate_revision. A new version of a finished estimate: create_revision.
+Administration (the library's review, the rule set and rate card, people and roles, imports, analytics) is
+done in the Estimator application and not through these tools; say so if asked, and do not use api_read or
+api_request for it: those two are the application's own screens' way in.
 
 Three things worth knowing before you use these tools.
 
@@ -312,10 +322,10 @@ def _roles_by_route(app) -> dict:
 
 
 async def _tools_list(request: Request | None = None, email: str | None = None) -> dict:
-    """The tools THIS PERSON can use (PLAN.md §64). A tool whose route requires a role the person does not hold is
-    left out of their list: it would answer 403 FORBIDDEN every time, and listing it only lengthens what Claude
-    reads and what the person is asked to approve. An estimator with no role sees the estimating and library
-    tools; an Administrator sees all of them. Nothing is decided here: the routes enforce the roles exactly as
+    """The tools a person is listed (PLAN.md §64, §65): the short list of `tools.LISTED`, what building and
+    changing an estimate end to end takes, and of it only what this person's roles allow. A tool whose route
+    requires a role the person does not hold is left out: it would answer 403 FORBIDDEN every time. With
+    ESTIMATOR_MCP_TOOLS=all the whole catalogue is listed, by the same rule. Nothing is decided here: the routes enforce the roles exactly as
     before, and a call to a tool that is not listed is still dispatched and still answered by its route. Where the
     person's roles cannot be read, every tool is listed."""
     held = None
@@ -327,11 +337,12 @@ async def _tools_list(request: Request | None = None, email: str | None = None) 
         except Exception:                                  # noqa: BLE001 — the list is a convenience; the routes decide
             held = None
     needs = _roles_by_route(request.app) if held is not None else {}
+    shown = set(listed_names())
     tools = [{"name": t.name, "description": t.description,
               "inputSchema": t.schema(), "annotations": t.annotations()}
              for t in CATALOGUE
-             # listed when the route asks for no role, or for one the person holds
-             if held is None or not needs.get((t.method, t.path)) or needs[(t.method, t.path)] & held]
+             # the short list (tools.LISTED), and of it what the route asks no role for, or a role the person holds
+             if t.name in shown and (held is None or not needs.get((t.method, t.path)) or needs[(t.method, t.path)] & held)]
     if passthrough.enabled():                       # PLAN.md §57: on unless the environment turns it off
         tools.extend(passthrough.definitions())
     return {"tools": tools}

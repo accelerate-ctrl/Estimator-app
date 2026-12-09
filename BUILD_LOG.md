@@ -8133,6 +8133,29 @@ assumed one list. The connector's and the pipeline's suites: 419 passed on a fre
 (PHASE 0 GATE passed). Not verified: Claude's own behaviour with the new instructions, and the artifact in Claude
 as a person with no role.
 
+## Nineteen tools, and one call for the lines (2026-12-09, PLAN.md §65)
+
+At the owner's instruction after §64. `backend/app/mcp/tools.py`: `LISTED` (17 named tools; with the two
+pass-through tools a person is listed 19, where it was 82), `listed_names` (`ESTIMATOR_MCP_TOOLS=all` lists the
+whole catalogue), the tool `edit_lines`. `backend/app/modules/estimates.py`: the route
+`POST /api/revisions/{revision_id}/lines/batch` (`edit_lines`, `LineBatch`), each item handed to the single-line
+route's own function in one transaction, all or nothing; `_calculation_stale` taken out of `_written` for both.
+`backend/app/mcp/server.py`: the list, and the instructions' short path. `backend/app/mcp/passthrough.py`: the
+two descriptions. `docs/openapi.json` and `docs/ERROR_CODES.md` regenerated (one route, two codes). No DDL, engine
+or rule change; no tool removed: every name is still answered when called.
+
+The page: `frontend/src/artifact/api.ts` (`learnTools`, routing by the tools the connector lists, a fallback to
+the pass-through when a tool is refused, the store probed by its route), `main.tsx`, `tools.ts` regenerated,
+`frontend/artifact.capabilities.json` naming the nineteen. `qa/artifact/walk.js` reads the backend's own list
+and refuses the page any other tool, and takes `ESTIMATOR_LIST=hidden`.
+
+Verified: `make db-gate` PHASE 0 GATE passed on a fresh database; `test_mcp_tool_list.py` 6 passed; the
+connector's, the pipeline's and the golden tests 477 passed; grounding 34 ok; the artifact walk twice (the list
+told, the list withheld), 29 screens and 0 page errors each. Earlier tests that read the definitions of tools now
+off the list ask for the whole catalogue. Not verified: Claude itself.
+
+**Order of rollout: the page first, then the backend** (PLAN.md §65.6).
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```
