@@ -8294,6 +8294,24 @@ field, route, role, engine, rule or schema change; no front-end change.
 Verified on a fresh `make db-gate` database: the gate passed; the backend suite, 2610 passed. Not verified: Claude's
 behaviour with this text in a real conversation (PLAN.md §70.3).
 
+## The service is given longer, and more CPU, to start (2026-12-09)
+
+The release of `v2.1.2-160b971` built, ran the database gate and updated the five jobs, then failed at the service:
+revision `estimator-00060-fqv` did not answer `/api/startup` within the probe's minute and was refused; the previous
+revision (`v2.1.2-e683444`) kept serving. The revision's log shows the Cloud SQL proxy ready at 16:00:45 and no line
+from uvicorn before the probe gave up: the interpreter was still importing the application. The same commit, installed
+as the image installs it with the dependency versions that build resolved, imports in 2 seconds and answers the probe
+here, in local and development settings; the release's only code change is the connector's instruction text. So the
+cause is taken to be a slow cold start on the service's one CPU, not the code. That is an inference from the log, not
+something observed directly.
+
+`infra/modules/estimator/main.tf`: `startup_cpu_boost = true` on the service; the startup probe's
+`failure_threshold` 12 to 24 (one minute to two). Nothing else. Not run here: `terraform validate` (no Terraform in
+this environment); the release script applies it.
+
+Left for the owner: the image installs its dependencies unpinned, so every build can differ from the one CI tested
+(the `opentelemetry-api` break of 2026-12-04 came the same way). A lock file would make the image the tested one.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

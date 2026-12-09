@@ -503,6 +503,11 @@ resource "google_cloud_run_v2_service" "api" {
       # with min_instance_count 0 an idle environment costs nothing at all.
       resources {
         cpu_idle = true
+        # More CPU while the container starts, and only then. The interpreter has to import the whole
+        # application (pandas, scipy and scikit-learn among it) from an image Cloud Run is still fetching, on one
+        # CPU: on 2026-12-09 revision estimator-00060-fqv spent the probe's whole minute doing that, logged
+        # nothing from uvicorn, and was refused. The boost ends when the startup probe passes.
+        startup_cpu_boost = true
         limits = {
           cpu    = "1"
           memory = "512Mi"
@@ -594,7 +599,10 @@ resource "google_cloud_run_v2_service" "api" {
         }
         initial_delay_seconds = 5
         period_seconds        = 5
-        failure_threshold     = 12
+        # Two minutes, not one (see startup_cpu_boost above). A container that is going to start has done so
+        # long before; one that is not is refused a minute later than it was, and the previous revision keeps
+        # serving meanwhile.
+        failure_threshold     = 24
         timeout_seconds       = 3
       }
       # Exports and uploads must outlive the instance that wrote them: a
