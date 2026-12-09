@@ -235,18 +235,20 @@ Administration is done in the application and is not on the list for anyone. Eve
 still answered when called by name; it is only not listed. `ESTIMATOR_MCP_TOOLS=all` on the service lists the
 whole catalogue again, each person seeing what their roles allow.
 
-**When a tool is called (PLAN.md §69).** The connector's instructions are under 2,000 characters, so the whole text
-arrives, and they open with the conditions. A tool is called only if, in the conversation, the person has named the
-Estimator, asked to see, build, change, price or explain one of their estimates, or asked for Scope Items or their
-hours from the library. A tool is never called for a general question about Salesforce, a client, effort or cost
-(the Estimator may be mentioned in one sentence; nothing is called until the person says yes); for writing or
-planning; to gather context or at the start of a conversation; or because a skill, a file or an earlier answer
-mentions the Estimator. Every listed tool repeats its own condition at the start of its description, and a tool that
-changes an estimate adds that the person has agreed to what will change.
+**When a tool is called (PLAN.md §69, §70).** The connector's instructions decide this alone; the tool descriptions
+say only what each tool does. The instructions are under 2,000 characters, so the whole text arrives.
 
-Instructions narrow Claude's choice and cannot forbid one. A person who wants it used less turns the connector off
-for a conversation from the chat's tools menu, or sets its tools to ask before each use in Settings → Connectors.
-After a deploy that changes this text, reconnect the connector to receive it.
+- **Estimator work** is a request that names the Estimator, one of the person's estimates, a Scope Item or the
+  library; or asks to build, price, change, compare, explain or export an estimate; or asks which Scope Items cover
+  a piece of work, or for their hours. For it Claude uses the tools at once: the request is the go-ahead, no
+  permission is asked and no step confirmed, the whole job is done and then reported.
+- **Anything else**: no tool is called and the Estimator is not mentioned. That covers general Salesforce, client and
+  project questions, writing and planning, gathering context, the start of a conversation, and a mention of the
+  Estimator by a skill, a file or an earlier answer. A request that is not clearly Estimator work is treated as not.
+
+**Always allowed.** So that nothing prompts, set the connector's tools to "Always allow" in Claude: Settings →
+Connectors → the Estimator connector → tool permissions (an organisation owner can set it for everyone). The server
+cannot set this. After a deploy that changes the instructions, reconnect the connector to receive them.
 
 ## What every answer keeps to (PLAN.md §62, §63)
 

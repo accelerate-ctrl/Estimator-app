@@ -7216,3 +7216,43 @@ it, and set its write tools to ask for approval in the connector's settings.
 Not verified here: behaviour in real Claude conversations. A person reconnects the connector to receive the new
 text; the check is to ask a general Salesforce scoping question with the connector on and see no tool called.
 
+## 70. The connector is automatic for Estimator work and silent for everything else; the decision is in the server's instructions alone (2026-12-09; the owner's correction of §69)
+
+**The owner, after §69 was merged:** "the mcp has been made overly manual. It needs to be automatic and the server
+side instructions is what needed to be made definitive, not the tool descriptions. The goal is to have the tools
+always allowed and for Claude not to invoke them for any other thing."
+
+### 70.1 What §69 got wrong
+
+§69 answered "called on the wrong task" by adding caution everywhere: a condition in front of every tool
+description, "call nothing until they say yes", "ask in one line", "say what will change and wait for a go-ahead".
+That made the right task slower and did nothing the instructions could not do alone. The owner wants one switch, not
+a set of brakes: Estimator work, use the tools at once; anything else, never.
+
+### 70.2 What is built
+
+1. **The tool descriptions are the catalogue's own again.** `GATE_READ`, `GATE_WRITE` and `listed_description` are
+   removed; `tools/list` gives each tool's description as stored. A description says what the tool does. The
+   corrections of §69.2 point 3 (what `q` reads; cost and margin) stay: they are about what a tool returns.
+2. **`INSTRUCTIONS` decides alone, in 1,802 characters (limit 2,000).** In order: the tools are for Estimator work and
+   nothing else; what Estimator work is, as three conditions on the request; FOR ESTIMATOR WORK, USE THE TOOLS AT ONCE
+   (the request is the go-ahead; no permission asked, no step confirmed, nothing offered first; the whole job, then a
+   report; ask only for what a tool needs and the person has not said); FOR ANYTHING ELSE, DO NOT CALL A TOOL AND DO
+   NOT MENTION THE ESTIMATOR, with the cases listed, and the tie-break "if a request is not clearly Estimator work,
+   it is not".
+3. **Annotations unchanged and accurate.** The ten read tools carry `readOnlyHint: true`, which is what a client
+   uses to let a person allow them once. `create_revision` and `edit_lines` stay marked destructive, because one
+   supersedes a revision and the other can remove lines; marking them otherwise would be false.
+
+No tool name, parameter, response field, route, role, engine, rule or schema change.
+
+### 70.3 What is the person's to do, and what is not verified
+
+"Always allowed" is a setting in Claude, per person or set by the organisation for everyone: Settings → Connectors
+→ the Estimator connector → tool permissions → Always allow. The server cannot set it. With it set, nothing prompts,
+and the instructions are the only thing deciding when a tool runs, which is the arrangement asked for.
+
+Not verified here: Claude's behaviour with this text in real conversations. The two checks after a deploy and a
+reconnect: "build me an estimate for <work>" runs end to end with no question asked beyond what is missing; a
+general Salesforce question, with the connector on, calls nothing and does not mention the Estimator.
+
