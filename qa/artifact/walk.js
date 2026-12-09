@@ -17,7 +17,7 @@ const { chromium } = require('playwright'); const fs = require('fs');
 const TOKEN = String(process.env.ESTIMATOR_TOKEN || '').trim();
 const ARTIFACT = process.argv[2];
 const OUT = fs.mkdtempSync(require('path').join(require('os').tmpdir(), 'artifact-walk-'));   // screenshots and the per-screen report
-const ROUTES = ['/', '/catalogue', '/analytics', '/admin', ...fs.readFileSync(__dirname + '/routes.txt', 'utf8').trim().split(/\s+/)];
+const ROUTES = ['/', '/catalogue', '/admin', ...fs.readFileSync(__dirname + '/routes.txt', 'utf8').trim().split(/\s+/)];
 let rpcId = 0; const calls = {};
 async function mcp(tool, args) {
   calls[tool] = (calls[tool] || 0) + 1;

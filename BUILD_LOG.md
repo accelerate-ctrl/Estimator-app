@@ -8223,6 +8223,64 @@ a calculated estimate and its export, free refinement saved with the governed fi
 audited as `client: artifact`, the worksheet upload staged. Not verified here: the published artifact and the
 deployed backend, which this session cannot reach.
 
+## The redesigned screens are the web application; no Analytics tab (2026-12-09, PLAN.md §67)
+
+The owner's decision after §66 was deployed: the web application is to look and work like the artifact after
+sign-in, and the Analytics tab is to go. Front end and tests only.
+
+`frontend/src/main.tsx`: the redesigned screens are the default; the classic ones only by the person's choice or
+`VITE_ESTIMATOR_SCREENS=classic`; the menu entry reads "Use the classic screens" / "Use the new screens".
+`frontend/src/App.tsx`: the Analytics link removed from the navigation bar and the account menu (web and artifact,
+one bar); the route `/analytics` stays. `e2e/playwright.config.ts`: the classic choice made for every test, so the
+classic screens' criteria run where they were written; none edited. `e2e/tests/z_redesign.spec.ts`: starts with no
+choice; ZR-01 asserts the redesigned screens after sign-in, no Analytics tab, the switch both ways. `RUNBOOK.md`.
+
+Verified on a fresh `make db-fresh migrate bootstrap seed` database: the browser suite, 90 passed; `tsc --noEmit`
+clean; the web and artifact builds. No backend file changed, so the backend suite of the entry above stands
+(2609 passed). The approved criteria are now proven on screens that are not the default (PLAN.md §67.2).
+
+## Analytics removed; the front door in the artifact's design; the earlier screens withdrawn from use (2026-12-09, PLAN.md §68)
+
+The owner's decisions. Front end, tests and documents only: no DDL, engine, rule, rate card, API or connector change.
+
+Deleted: `frontend/src/screens/Analytics.tsx`, `frontend/src/components/viz.tsx`, the `/analytics` route,
+`e2e/tests/analytics.spec.ts` (AC-056 to AC-062) and step 9 of `e2e/tests/qa_lt01.spec.ts`. The `analytics` schema,
+jobs and `/api/analytics/*` stay (PLAN.md §68.1). `frontend/src/styles.css`, `frontend/public/welcome.html`,
+`App.tsx` (`Landing`): the front door in the artifact's design, markup and hooks unchanged; the welcome page's
+version 1 wording replaced. `frontend/src/main.tsx`, `App.tsx`: the account menu's switch removed; the redesigned
+screens for everyone; the earlier ones reached only by the acceptance suite's key until their criteria are moved or
+withdrawn (PLAN.md §68.3). `artifact/ClaudeDock.tsx`, `qa/artifact/walk.js`: no `/analytics` screen named or walked.
+`e2e/tests/z_redesign.spec.ts`: ZR-01 asserts no Analytics tab or page and no way to the earlier screens.
+
+Measured before deciding: with the redesigned screens drawn for the acceptance suite, each test run to its end,
+56 of 78 failed (PLAN.md §68.3 sorts them into four kinds). None was edited.
+
+Verified on a fresh `make db-fresh migrate bootstrap seed` database: the browser suite, 83 passed (the 90 before,
+less the seven Analytics tests); `tsc --noEmit` clean; the web and artifact builds; the artifact walk through
+`/mcp`: 28 screens, 0 error notices, 0 page errors, the flow to a calculated estimate and its export, 16 of 16
+changes audited as `client: artifact`, the worksheet upload staged. No backend file changed since the 2609 passed
+above.
+
+## The sign-in page as it was; the connector says definitively when a tool is called (2026-12-09, PLAN.md §68.2, §69)
+
+At the owner's correction and instruction.
+
+**Sign-in page.** `frontend/public/welcome.html` restored from `main`; the restyling removed from
+`frontend/src/styles.css`; the `Landing` of `App.tsx` as on `main` but for the "Live analytics" entry.
+
+**Connector.** `backend/app/mcp/server.py`: `INSTRUCTIONS` rewritten, 1,750 characters, `INSTRUCTIONS_LIMIT` 2,000;
+CALL A TOOL ONLY IF, NEVER CALL A TOOL, WHEN YOU DO, in that order. `backend/app/mcp/tools.py`: `GATE_READ`,
+`GATE_WRITE`, `listed_description` (the condition opens each listed description; stored descriptions unchanged);
+`search_scope_items` says what `q` reads, that only APPROVED linkage feeds two of its filters and that an unlisted
+item does not exist; `get_revision` and `calculate_revision` corrected to cost for Administrators and Margin
+Viewers, the margin for every estimator. `backend/tests/test_mcp_tool_list.py`: the instructions' length, order
+and phrases; every listed tool's condition. `docs/MCP_CONNECTOR.md`. No tool name, parameter, response field,
+route, role, engine, rule or schema change.
+
+Verified on a fresh `make db-gate` database: the gate passed; the backend suite, 2610 passed; the browser suite,
+83 passed; `tsc --noEmit` clean; the web and artifact builds. Not verified: how Claude behaves with the new text in a
+real conversation (PLAN.md §69.3).
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

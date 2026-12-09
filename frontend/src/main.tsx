@@ -34,33 +34,20 @@ window.addEventListener("pageshow", (e) => {
   if ((e as PageTransitionEvent).persisted) window.location.reload();
 });
 
-/** Which screens a person works in: the classic ones, or the redesigned ones the Claude artifact draws.
+/** The screens of the application are the redesigned ones the Claude artifact draws (PLAN.md §67, §68).
  *
- * Both are the same application over the same routes; only My estimates, the workspace, the full estimate and the
- * Scope catalogue differ. The choice is the person's, made from the account menu and kept in this browser. The
- * build's default is VITE_ESTIMATOR_SCREENS ("classic" unless set to "new"); the acceptance suite follows the
- * classic screens, which is why they stay the default until it follows the new ones. */
+ * The earlier screens are no longer offered to anyone: nothing in the application leads to them. They are still in
+ * the build for one reason, which is temporary: fifty-six acceptance criteria are written against them, and each is
+ * to be moved to the redesigned screens or withdrawn by the owner (PLAN.md §68.3). Until then the acceptance suite,
+ * and only it, asks for them with the key below. When the last criterion has moved, this key, the earlier Home,
+ * Workspace, Results and ScopeCatalogue screens and this comment go together. */
 const SCREENS_KEY = "estimator.screens";
-function chosenScreens(): "classic" | "new" {
-  let kept: string | null = null;
-  try { kept = window.localStorage.getItem(SCREENS_KEY); } catch { /* storage refused: the default */ }
-  if (kept === "new" || kept === "classic") return kept;
-  return (import.meta as any).env?.VITE_ESTIMATOR_SCREENS === "new" ? "new" : "classic";
+function earlierScreens(): boolean {
+  try { return window.localStorage.getItem(SCREENS_KEY) === "classic"; } catch { return false; }
 }
-const NEW_SCREENS = chosenScreens() === "new";
-function switchScreens(e: React.MouseEvent) {
-  e.preventDefault();
-  try { window.localStorage.setItem(SCREENS_KEY, NEW_SCREENS ? "classic" : "new"); } catch { return; }
-  window.location.assign(`${APP_BASE}/`);
-}
-const menu = (
-  <a href={`${APP_BASE}/`} role="menuitem" data-testid="screens-switch" onClick={switchScreens}>
-    {NEW_SCREENS ? "Use the classic screens" : "Try the new screens"}
-  </a>
-);
-const screens: ScreenOverrides = NEW_SCREENS
-  ? { menu, home: (me) => <RHome me={me} />, workspace: (me) => <RStudio me={me} />, results: (me) => <RFullEstimate me={me} />, catalogue: (me) => <RLibrary me={me} /> }
-  : { menu };
+const screens: ScreenOverrides = earlierScreens()
+  ? {}
+  : { home: (me) => <RHome me={me} />, workspace: (me) => <RStudio me={me} />, results: (me) => <RFullEstimate me={me} />, catalogue: (me) => <RLibrary me={me} /> };
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

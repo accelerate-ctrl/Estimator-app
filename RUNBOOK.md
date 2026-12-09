@@ -575,7 +575,7 @@ was connected. In Claude: Settings → Connectors → Estimator app → disconne
 Until then the artifact says a step "is not available here yet" on screens that need the new tools.
 
 **To check it.** `curl` the connector's tool list with a bearer token, or simply open the artifact:
-Analytics and Admin Console → Estimating → Rate card load only when `api_read` is offered.
+Admin Console → Estimating → Rate card loads only when `api_read` is offered.
 
 **This environment is the organisation's (PLAN.md §63, G3; the owner, 2026-12-08).** There is one
 environment. It is named `development` in Terraform and `whoami` says so; the name changes nothing a
@@ -598,13 +598,12 @@ build:artifact`, then publish `frontend/dist-artifact/index.html` over the artif
 `backend/app/mcp/tools.py` changes, run `python frontend/scripts/gen_connector_tools.py` first.
 
 **To test it without Claude:** `qa/artifact/walk.js` drives the built artifact against a local
-backend through the real `/mcp` endpoint (29 screens, the estimating flow, export, upload,
+backend through the real `/mcp` endpoint (28 screens, the estimating flow, export, upload,
 refinement, live sync). Its header says how to run it.
 
-**The redesigned screens in the web application** (PLAN.md §66). A person switches from the account menu:
-"Try the new screens", and "Use the classic screens" to return; the choice is kept in that browser. To make the new
-screens the default for everyone, build the front end with `VITE_ESTIMATOR_SCREENS=new`. Do not do that before the
-acceptance suite follows them: it follows the classic screens and stops at its first steps otherwise.
+**The screens of the web application** (PLAN.md §66 to §68) are the redesigned ones the artifact draws. There is no
+Analytics page. The earlier screens are not offered to anyone; they stay in the build only until the acceptance
+criteria written against them are moved or withdrawn (PLAN.md §68.3), and only the acceptance suite reaches them.
 
 **Sync.** The page re-reads what is on screen every 30 seconds while it is visible, and at once
 after its own writes. It is not pushed to: a change made elsewhere can take up to 30 seconds to show.
