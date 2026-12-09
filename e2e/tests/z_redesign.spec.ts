@@ -135,6 +135,10 @@ test.describe("as an estimator", () => {
       await tab.click();
       await expect(tab).toHaveAttribute("aria-selected", "true");
     }
+    // a search reads within the way in that is open (Delivery services lists delivery services only), so the
+    // search for an ordinary item is made from Platform, which holds every item
+    await page.getByTestId("zc-by-platform").click();
+    await expect(page.getByTestId("zc-by-platform")).toHaveAttribute("aria-selected", "true");
     await page.getByTestId("zr-search").fill(item.template_name);
     await expect(page.getByTestId(`zr-item-${ITEM}`)).toBeVisible();
     await page.getByTestId(`zr-details-${ITEM}`).click();
