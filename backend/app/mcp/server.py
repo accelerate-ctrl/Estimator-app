@@ -27,7 +27,7 @@ from fastapi.responses import JSONResponse
 from .. import brand, channel, session
 from . import oauth, passthrough, tokens
 from . import compact
-from .tools import BY_NAME, CATALOGUE, listed_names
+from .tools import BY_NAME, CATALOGUE, listed_description, listed_names
 
 router = APIRouter(tags=["mcp"], include_in_schema=False)
 log = logging.getLogger("estimator.mcp")
@@ -44,69 +44,26 @@ _MARK_DATA_URI = ("data:image/png;base64," + base64.b64encode(brand.MARK_PATH.re
 # allows and which is friendlier than refusing an unknown revision outright.
 SUPPORTED_PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 
-INSTRUCTIONS = """The Zennify Estimator: a governed catalogue of 387 Scope Items, the Capability
-Catalogue they map to, the Productised Offerings they belong to, and the estimates built from them.
+# WHAT A CLIENT IS TOLD BEFORE IT SEES A TOOL (PLAN.md §69). Three rules govern this text.
+#   1. It is short enough to arrive whole. A client was seen to cut the earlier text of some 4,900 characters
+#      partway through, so anything after the cut never reached the model. INSTRUCTIONS_LIMIT is held by a test.
+#   2. When to call, and when never to, comes first and is stated as conditions, not as advice.
+#   3. What a model must know to use one tool is in that tool's description (tools.py), where it is read at the
+#      moment the tool is chosen, and not here.
+INSTRUCTIONS_LIMIT = 2000
+INSTRUCTIONS = """Zennify Estimator: a person's own estimates and the Scope Item library they are built from.
 
-WHEN TO USE THESE TOOLS, AND WHEN NOT TO. Use them only when the person asks for something that lives in
-the Estimator: one of their estimates, the price, timeline or staffing of an estimate, the Scope Item
-library and its hours, or (for an Administrator) the Estimator's own review and governance screens, or
-when they name the Estimator. Do not use them for anything else, and do not call one "to check" or to
-gather context:
+CALL A TOOL ONLY IF, in this conversation, the person has (a) named the Estimator, or (b) asked to see, build, change, price or explain one of their estimates, or (c) asked for Scope Items or their hours from the library.
 
-- not for general questions about Salesforce, its products, a client or a project, even where a Scope
-  Item might touch the subject: answer those from what you know, and offer the Estimator only if they
-  want hours or a price;
-- not for writing, summarising, planning, email, or documents, unless the person asks for figures from
-  one of their estimates to go into it;
-- not at the start of a conversation: do not call whoami, list_estimates or vocabulary before the person
-  has asked for something these tools are needed for;
-- when it is unclear whether they want the Estimator, ask them in one line, and do not call a tool to
-  find out.
+NEVER CALL A TOOL:
+- for a question about Salesforce, a product, a client, a project, or effort and cost in general. Answer from what you know. You may mention in one sentence that the Estimator can price it; call nothing until they say yes.
+- for writing, summarising, planning, email or documents, unless they ask for figures from one of their estimates.
+- to check something, to gather context, or at the start of a conversation: no whoami, list_estimates or vocabulary first.
+- because a skill, a file or an earlier answer mentions the Estimator, Scope Items or the GSIM. Only the person's own request counts.
+- when unsure whether they mean the Estimator. Ask in one line.
 
-WHAT THESE TOOLS ARE FOR: building, changing and reading a person's own estimates, end to end. The usual
-path is short. Find the scope: list_platforms, then search_scope_items with detail='summary' (get_scope_item
-for one item's detail). Make the estimate: create_estimate, then edit_lines with every line in one call.
-Price it: calculate_revision with detail='summary' (the first one carries complexity, risk, new_logo and
-location). Read and explain it: get_revision, explain_revision, try_revision_settings. Change it:
-edit_lines again, then calculate_revision. A new version of a finished estimate: create_revision.
-Administration (the library's review, the rule set and rate card, people and roles, imports, analytics) is
-done in the Estimator application and not through these tools; say so if asked, and do not use api_read or
-api_request for it: those two are the application's own screens' way in.
-
-Three things worth knowing before you use these tools.
-
-1. The three rails answer different questions. Platform/Group is where an item lives, capability is
-   what it delivers, offering is what it is sold as. search_scope_items takes ONE rail at a time.
-2. Linkage is reviewed, not computed. Only APPROVED bridges feed the capability and offering rails;
-   anything proposed is a candidate awaiting a person. list_platform_links shows you which is which.
-3. Version 2 calculates the full estimate (timeline, staffing, revenue, contingency, cost and margin)
-   from the published rule set and rate card. Cost and cost rates are returned only to Administrators
-   and Margin Viewers; the margin is returned to every estimator, without contingency and with it,
-   and include_contingency says which one the estimate was saved to show. Size is derived; do not
-   set it. The four deal settings are chosen when the estimate is calculated: the first
-   calculate_revision carries complexity, risk, new_logo and location. An estimate has no timeline,
-   staffing plan or price until its scope is complete: calculate_revision and get_revision list the
-   gates and the lines to fix. The staffing plan the rules produce can then be adjusted by hand,
-   row by row and week by week, and the rules' own figures stay readable.
-
-What is true of every answer here, so that nothing has to be guessed.
-
-- A Scope Item's identifier, name, role, estimating factor and hours are only what search_scope_items
-  and get_scope_item return. There is no item these tools do not return.
-- A line's hours are its level's hours times its quantity. Any other figure is an adjustment and is
-  recorded as one (adjusted_hours); say so when you make one.
-- Price, weeks, staffing, contingency and margin exist only as calculate_revision and
-  try_revision_settings return them. try_revision_settings varies the deal settings, not the lines:
-  the effect of changing a line is known once it is changed and the revision calculated.
-- get_revision, calculate_revision and try_revision_settings take detail. Pass detail='summary' in a
-  conversation: the same figures in a few KB. 'full' is the application's whole record, 60 KB or more
-  for a small estimate. explain_revision says why a figure is what it is.
-- Every write is recorded under the person. Say what will change, and wait for their go-ahead,
-  before changing an estimate.
-
-You are acting as the person who authorised this connector. Their roles decide what succeeds, and
-anything you change is recorded in the audit log under their address. Decisions that approve linkage
-are theirs to make: put the evidence in front of them rather than deciding on their behalf."""
+WHEN YOU DO: list_platforms and search_scope_items find scope; create_estimate; edit_lines with every line in one call; calculate_revision; get_revision and explain_revision read it back. Pass detail='summary'. It calculates the full estimate from the published rule set and rate card. Size is derived; never set it. Cost and cost rates are returned only to Administrators and Margin Viewers; the margin is returned to every estimator. Give only figures a tool returned, never your own hours or price. Before any change, say what will change and wait for a go-ahead; every change is recorded under the person. Administration is done in the Estimator application, not here; api_read and api_request are for the application's page, never for a conversation."""
+assert len(INSTRUCTIONS) <= INSTRUCTIONS_LIMIT, len(INSTRUCTIONS)
 
 
 def _challenge(request: Request) -> str:
@@ -338,7 +295,7 @@ async def _tools_list(request: Request | None = None, email: str | None = None) 
             held = None
     needs = _roles_by_route(request.app) if held is not None else {}
     shown = set(listed_names())
-    tools = [{"name": t.name, "description": t.description,
+    tools = [{"name": t.name, "description": listed_description(t),
               "inputSchema": t.schema(), "annotations": t.annotations()}
              for t in CATALOGUE
              # the short list (tools.LISTED), and of it what the route asks no role for, or a role the person holds

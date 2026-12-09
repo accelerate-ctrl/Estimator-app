@@ -1742,30 +1742,3 @@ details.entry .work dd { margin: 0; max-width: 70ch; }
 .est-head .est-actions { width: 132px; flex: none; }
 @media (max-width: 1180px) { .est-head { display: none; } .est-row { flex-wrap: wrap; } .est-row .stat.cols { grid-template-columns: repeat(4, auto); } }
 @media (max-width: 640px) { details.entry summary { grid-template-columns: 1fr; gap: 4px; } details.entry .work { grid-template-columns: 1fr; } }
-
-/* The front door in the artifact's design (PLAN.md §68): the pitch on the deep green of the application's own
- * header, white type with teal accents, square 4px corners, one teal action. Markup and hooks unchanged. */
-.landing { background: #f5faf9; }
-.landing .pitch { background: #1c4a4d; color: #ffffff; padding: 44px 56px 40px; }
-.landing .art-main { display: none; }
-.landing .art-swoosh { right: -140px; top: 24px; bottom: auto; width: 460px; opacity: 0.4; filter: brightness(0) saturate(100%) invert(67%) sepia(52%) saturate(540%) hue-rotate(124deg) brightness(92%); }
-.landing .pitch .mark .bar { background: rgba(255, 255, 255, 0.28); }
-.landing .pitch .mark .est { color: rgba(255, 255, 255, 0.72); }
-.landing .pitch .eyebrow { font-size: 12px; font-weight: 600; letter-spacing: 2.4px; color: #62d7b8; }
-.landing .pitch h1 { color: #ffffff; font-size: 52px; font-weight: 500; line-height: 1.05; letter-spacing: -0.03em; }
-.landing .pitch h1 em { color: #62d7b8; }
-.landing .pitch p.lede { color: #b0eed3; font-size: 18px; max-width: 520px; }
-.landing .chips span { border-radius: 4px; border: 1px solid rgba(255, 255, 255, 0.28); background: transparent; color: #ffffff; font-size: 12px; padding: 7px 13px; }
-.landing .pitch .foot { color: rgba(255, 255, 255, 0.62); }
-.landing .gate { background: #f5faf9; }
-.landing .card-l { border-radius: 4px; border: 1px solid rgba(28, 74, 77, 0.14); padding: 30px 28px 24px; }
-.landing .card-l h2 { font-size: 22px; font-weight: 500; letter-spacing: -0.02em; color: #1c4a4d; }
-.landing .card-l p.sub { font-size: 14px; color: #4b6f71; }
-.landing .google-btn, .landing .google-btn.primary-btn { border-radius: 4px; background: #27bbaf; border-color: #27bbaf; color: #10393b; font-size: 15px; padding: 13px 16px; }
-.landing .google-btn:hover, .landing .google-btn.primary-btn:hover { background: #62d7b8; border-color: #62d7b8; transform: none; }
-.landing .google-btn svg { background: #ffffff; border-radius: 3px; padding: 3px; box-sizing: content-box; }
-.landing .split .label, .landing .note { color: #4b6f71; }
-.landing .restricted { font-size: 13px; color: #4b6f71; }
-.landing .restricted b { color: #1c4a4d; font-size: 13px; font-weight: 600; }
-.landing .signed-out { border-radius: 4px; }
-.landing .stub input, .landing .stub button { border-radius: 4px; }

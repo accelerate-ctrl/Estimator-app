@@ -2,8 +2,8 @@
 import json
 
 from app.mcp import passthrough
-from app.mcp.server import INSTRUCTIONS, _roles_by_route
-from app.mcp.tools import BY_NAME, CATALOGUE, LISTED
+from app.mcp.server import INSTRUCTIONS, INSTRUCTIONS_LIMIT, _roles_by_route
+from app.mcp.tools import BY_NAME, CATALOGUE, GATE_READ, GATE_WRITE, LISTED
 from conftest import grant
 from test_mcp import bearer, rpc
 from test_pipeline_defects import data, refused
@@ -164,21 +164,52 @@ def test_the_whole_catalogue_can_be_listed_again_by_setting_and_then_follows_the
     assert set(names(client, bearer(client))) == {t.name for t in CATALOGUE} | set(passthrough.NAMES)
 
 
-def test_the_instructions_say_what_the_tools_are_for_and_when_not_to_use_them(client, writer):
+def test_the_instructions_arrive_whole_and_say_first_when_a_tool_is_called_and_when_never(client, writer):
+    """PLAN.md §69. A client was seen to cut the instructions partway through; what decides a call must arrive, and
+    arrive first. The conditions are stated as conditions."""
     said = rpc(client, bearer(client), "initialize", {"protocolVersion": "2025-06-18"}).json()["result"]["instructions"]
     assert said == INSTRUCTIONS
-    opening = said[: said.index("Three things worth knowing")]
-    for phrase in ("WHEN TO USE THESE TOOLS, AND WHEN NOT TO", "Use them only when the person asks", "not for general questions about Salesforce",
-                   "not at the start of a conversation", "ask them in one line", "WHAT THESE TOOLS ARE FOR",
-                   "edit_lines with every line in one call", "Administration", "is\ndone in the Estimator application"):
-        assert phrase in opening, phrase
+    assert len(said) <= INSTRUCTIONS_LIMIT == 2000, len(said)
+    # when to call and when never to, before anything about how
+    only, never, how = said.index("CALL A TOOL ONLY IF"), said.index("NEVER CALL A TOOL"), said.index("WHEN YOU DO")
+    assert only < 200 and only < never < how
+    for phrase in ("named the Estimator", "one of their estimates", "Scope Items or their hours from the library"):
+        assert phrase in said[only:never], phrase
+    for phrase in ("for a question about Salesforce", "effort and cost in general", "call nothing until they say yes",
+                   "for writing, summarising, planning, email or documents", "to gather context",
+                   "at the start of a conversation", "Only the person's own request counts", "Ask in one line"):
+        assert phrase in said[never:how], phrase
+    # the earlier wording invited a call whenever hours or a price came up
+    assert "offer the Estimator" not in said
+    for phrase in ("edit_lines with every line in one call", "wait for a go-ahead", "never your own hours or price",
+                   "Administration is done in the Estimator application", "never for a conversation"):
+        assert phrase in said[how:], phrase
     # every tool the instructions name is one a person is listed
     import re
-    named = set(re.findall(r"\b([a-z]+(?:_[a-z]+)+)\b", opening)) & set(BY_NAME) | {"api_read", "api_request"}
+    named = set(re.findall(r"\b([a-z]+(?:_[a-z]+)+)\b", said)) & set(BY_NAME) | {"api_read", "api_request"}
     assert named <= set(LISTED) | set(passthrough.NAMES), sorted(named - set(LISTED) - set(passthrough.NAMES))
     for name in passthrough.NAMES:
         description = next(t["description"] for t in tools(client, bearer(client)) if t["name"] == name)
         assert description.startswith("FOR THE ESTIMATOR PAGE, NOT FOR A CONVERSATION")
+
+
+def test_every_listed_tool_says_on_itself_when_it_may_be_called(client, writer):
+    """A model picks a tool by that tool's description. Each one opens with its condition: a read with what the
+    person must have asked, a change with their request and agreement as well."""
+    listed = {t["name"]: t for t in tools(client, bearer(client)) if t["name"] not in passthrough.NAMES}
+    assert set(listed) == set(LISTED)
+    for name, tool in listed.items():
+        description, own = tool["description"], BY_NAME[name].description
+        gate = GATE_WRITE if BY_NAME[name].writes else GATE_READ
+        assert description == gate + own, name
+        assert description.startswith("USE ONLY when the person has"), name
+    # the two most easily drawn into a general question say what they are not for
+    for name in ("search_scope_items", "get_scope_item", "list_platforms", "whoami", "list_estimates"):
+        assert "NOT for a general Salesforce, scoping, effort or cost question" in listed[name]["description"], name
+    for name in ("create_estimate", "edit_lines", "calculate_revision", "set_staffing_adjustment"):
+        assert "agreed to what will change" in listed[name]["description"] and "NEVER on your own initiative" in listed[name]["description"], name
+    # the stored description is unchanged: the condition is added where the list is given, not to the catalogue
+    assert not BY_NAME["search_scope_items"].description.startswith("USE ONLY")
 
 
 def test_without_the_pass_through_the_whole_catalogue_is_listed(client, writer, steward, monkeypatch):

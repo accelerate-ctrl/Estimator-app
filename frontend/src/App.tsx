@@ -424,7 +424,7 @@ function Landing({ error, onRetry }: { error: ApiError | null; onRetry: () => vo
         <img className="art art-main" src="/brand/landing-illustration.png" alt="" aria-hidden="true" />
         <img className="art art-swoosh" src="/brand/landing-swoosh.png" alt="" aria-hidden="true" />
         <div className="mark">
-          <img className="zen" src="/brand/zennify-wordmark-light.png" alt="Zennify" />
+          <img className="zen" src="/brand/zennify-wordmark-dark.png" alt="Zennify" />
           <span className="bar" />
           <span className="est">ESTIMATOR</span>
         </div>

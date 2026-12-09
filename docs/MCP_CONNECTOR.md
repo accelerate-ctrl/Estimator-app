@@ -235,10 +235,18 @@ Administration is done in the application and is not on the list for anyone. Eve
 still answered when called by name; it is only not listed. `ESTIMATOR_MCP_TOOLS=all` on the service lists the
 whole catalogue again, each person seeing what their roles allow.
 
-The connector's instructions tell Claude to use the tools only when the person asks for something that lives in
-the Estimator, or names it, and not for general Salesforce questions, writing, or at the start of a conversation.
-A person who wants it used less can also turn the connector off for a conversation from the chat's tools menu, or
-set its tools to ask before each use in Settings → Connectors.
+**When a tool is called (PLAN.md §69).** The connector's instructions are under 2,000 characters, so the whole text
+arrives, and they open with the conditions. A tool is called only if, in the conversation, the person has named the
+Estimator, asked to see, build, change, price or explain one of their estimates, or asked for Scope Items or their
+hours from the library. A tool is never called for a general question about Salesforce, a client, effort or cost
+(the Estimator may be mentioned in one sentence; nothing is called until the person says yes); for writing or
+planning; to gather context or at the start of a conversation; or because a skill, a file or an earlier answer
+mentions the Estimator. Every listed tool repeats its own condition at the start of its description, and a tool that
+changes an estimate adds that the person has agreed to what will change.
+
+Instructions narrow Claude's choice and cannot forbid one. A person who wants it used less turns the connector off
+for a conversation from the chat's tools menu, or sets its tools to ask before each use in Settings → Connectors.
+After a deploy that changes this text, reconnect the connector to receive it.
 
 ## What every answer keeps to (PLAN.md §62, §63)
 

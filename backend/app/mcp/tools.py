@@ -171,7 +171,9 @@ CATALOGUE: tuple[Tool, ...] = (
          "Search the Global Scope Item Master (387 items). Filter by ONE rail only: platform/group, "
          "or capability (l1/l2), or offering, or delivery_service. Combining rails is refused, because "
          "the three rails are different questions and an item can answer them differently. "
-         "`q` matches the template name and description. In a conversation pass detail='summary': one row per "
+         "`q` matches words in the template name and description, not an identifier. Only APPROVED linkage "
+         "feeds the capability and offering filters. An item this does not return does not exist: never invent "
+         "one or its hours. In a conversation pass detail='summary': one row per "
          "item (id, platform, group, name, role, the three level hours, estimating factor, primary offering); "
          "the full answer carries every item's description and assumptions and is some 95 KB for forty items.",
          "GET", "/api/scope-items",
@@ -275,8 +277,8 @@ CATALOGUE: tuple[Tool, ...] = (
           "client_name": _STR, "estimate_id": _IDEMPOTENCY}, ("estimate_name",), writes=True),
     Tool("get_revision",
          "One revision in full: its settings, its lines with their 13-field snapshots, and the last "
-         "calculation run with its full estimate (timeline, staffing plan by week, revenue, contingency; cost "
-         "and margin before contingency only for Administrators and Margin Viewers). A superseded revision "
+         "calculation run with its full estimate (timeline, staffing plan by week, revenue, contingency, margin; "
+         "cost only for Administrators and Margin Viewers). A superseded revision "
          "is readable and never editable. In a conversation pass detail='summary': the same figures in a "
          "few KB, without the line snapshots, the hours by week and the long explanation (explain_revision "
          "has that).",
@@ -461,8 +463,8 @@ CATALOGUE: tuple[Tool, ...] = (
          "POST", "/api/revisions/{revision_id}/validate", {"revision_id": _STR}, ("revision_id",)),
     Tool("calculate_revision",
          "Calculate the full estimate of a revision and store it: resolved hours by role and platform, the "
-         "eight-phase timeline, the staffing plan by role and week, revenue, contingency by risk, and (for "
-         "Administrators and Margin Viewers) cost and margin — on the active rule set and rate card, whose "
+         "eight-phase timeline, the staffing plan by role and week, revenue, contingency by risk, the margin, and (for "
+         "Administrators and Margin Viewers) cost — on the active rule set and rate card, whose "
          "versions the run records. Size is derived from the build hours. The four deal settings are chosen "
          "here: the first calculation of a revision must carry complexity, risk, new_logo and location (note the "
          "names); later ones may leave them out and use the stored ones. Two gates block: a scope with no build "
@@ -817,6 +819,22 @@ LISTED = (
     "set_include_contingency", "set_staffing_adjustment", "clear_staffing_adjustments",
 )
 assert set(LISTED) <= set(BY_NAME), sorted(set(LISTED) - set(BY_NAME))
+
+
+# WHEN A TOOL MAY BE CALLED, SAID ON THE TOOL ITSELF (PLAN.md §69). A model chooses a tool by reading that tool's
+# description; the server's instructions are read once and are easily outweighed by a description that says only
+# what the tool does. So every listed description opens with its condition. Reads and changes differ: a change also
+# needs the person's agreement to what will change.
+GATE_READ = ("USE ONLY when the person has named the Estimator, or asked about one of their estimates or for Scope "
+             "Items from the library. NOT for a general Salesforce, scoping, effort or cost question, and never to "
+             "gather context. ")
+GATE_WRITE = ("USE ONLY when the person has asked for this change to one of their Estimator estimates and agreed to "
+              "what will change. NEVER on your own initiative. ")
+
+
+def listed_description(tool: "Tool") -> str:
+    """A tool's description as `tools/list` gives it: the condition for calling it, then what it does."""
+    return (GATE_WRITE if tool.writes else GATE_READ) + tool.description
 
 
 def listed_names() -> tuple:

@@ -7108,7 +7108,7 @@ default. The default screens are proven by five tests of their own and by the ar
 2. Whether the Analytics page itself is removed (its route, its API and its eleven browser tests), or kept at its
    address for administrators.
 
-## 68. Analytics removed from the application; the front door in the artifact's design; the earlier screens withdrawn from use (2026-12-09; the owner's decisions on §67.3)
+## 68. Analytics removed from the application; the sign-in page left as it was; the earlier screens withdrawn from use (2026-12-09; the owner's decisions on §67.3)
 
 **The owner:** "Remove the analytics completely, or redesign it in a less overwhelming way [...] not a bunch of
 numbers and graphs that nobody can follow along. The only screen being kept from the old design is the landing page.
@@ -7132,11 +7132,11 @@ figure behind it on request. Not built.
 
 ### 68.2 The front door
 
-The two pages a person sees before the application (`frontend/public/welcome.html`, served before sign-in, and the
-`Landing` of `App.tsx`) keep their markup, their hooks and their behaviour, and take the artifact's design: the pitch
-on the deep green of the application's header, white type with teal accents, 4px corners, one teal action. The
-welcome page's text, which still described version 1 as resolving hours only, now says what the application does.
-"Live analytics" is taken off the list of what it offers.
+**Withdrawn the same day, at the owner's correction:** "the sign in page was to remain the way it was". The two
+pages a person sees before the application (`frontend/public/welcome.html`, and the `Landing` of `App.tsx`) are as
+they were on `main`: the restyling and the reworded welcome text of the first draft of this section are reverted in
+full. One thing differs: "Live analytics" is off the `Landing`'s list of what the application offers, because the
+application no longer has it. What changes is everything after sign-in (§67).
 
 The web application has no "Ask here" and no "Refine freely": those are the artifact's (`artifact/ClaudeDock.tsx`,
 `artifact/refine/`), which the web build never includes. ZR-01 and the build confirm it; nothing was added.
@@ -7169,4 +7169,50 @@ end honours (`main.tsx`). That is a temporary arrangement. It fits none of the c
 
 1. For kinds 1 and 2 above: which criteria are withdrawn, and which features the redesign must gain.
 2. Whether the `analytics` schema, jobs and API are also to go (§68.1).
+
+## 69. The connector says definitively when a tool is called, and the whole of what it says arrives (2026-12-09; built and tested locally)
+
+**The owner**, with a transcript of Claude reading the connector in a chat: the instructions' when-to-use section is
+followed by text that is cut off partway, the tool descriptions say only what each tool does, and "offer the
+Estimator only if they want hours or a price" matches any presales conversation. "It should not be called on the
+wrong task; its server side instructions need to be definitive."
+
+### 69.1 What was wrong
+
+1. **Length.** The instructions were some 4,900 characters. The client delivered the opening and cut the rest, so
+   the rules about answers (only figures a tool returned; say what will change and wait) never reached the model.
+2. **Advice, not conditions.** "Use them only when the person asks for something that lives in the Estimator" left
+   the model to judge what lives there; "offer the Estimator if they want hours or a price" invited a call.
+3. **The tools were silent.** A model chooses a tool by its description. None said when it must not be used, so
+   `search_scope_items` read as the natural answer to any scoping question.
+
+### 69.2 What is built
+
+1. **`INSTRUCTIONS` is 1,750 characters, under a limit of 2,000 held by a test** (`INSTRUCTIONS_LIMIT`). Its order is
+   fixed: one line of what the connector is; CALL A TOOL ONLY IF, three conditions on what the person has asked in
+   this conversation; NEVER CALL A TOOL, five cases, among them general Salesforce, effort and cost questions (the
+   Estimator may be mentioned in one sentence, and nothing is called until the person says yes), gathering context,
+   and a mention of the Estimator by a skill, a file or an earlier answer; then WHEN YOU DO.
+2. **Every listed tool opens with its condition** (`tools.listed_description`, applied where `tools/list` is given;
+   the catalogue's stored descriptions are unchanged). A read: "USE ONLY when the person has named the Estimator, or
+   asked about one of their estimates or for Scope Items from the library. NOT for a general Salesforce, scoping,
+   effort or cost question, and never to gather context." A change: "USE ONLY when the person has asked for this
+   change to one of their Estimator estimates and agreed to what will change. NEVER on your own initiative."
+3. **What a model needs for one tool is on that tool.** `search_scope_items` now says that `q` reads words and not
+   identifiers, that only APPROVED linkage feeds the capability and offering filters, and that an item it does not
+   return does not exist. `get_revision` and `calculate_revision` said cost and margin were for Administrators and
+   Margin Viewers only; the rule of record (CLAUDE.md, D-2.1.4) is cost only, the margin for every estimator, and
+   they now say so.
+
+No tool name, parameter, response field, route or role changes. No engine, rule or schema change.
+
+### 69.3 What this does not do
+
+Server text narrows a model's choice; it cannot forbid one. A chat whose project instructions or skills tell Claude
+to use the Estimator will still see it used, and the instruction now says such mentions do not count, which is as
+far as a server can go. The certain controls are the person's: switch the connector off in chats that do not need
+it, and set its write tools to ask for approval in the connector's settings.
+
+Not verified here: behaviour in real Claude conversations. A person reconnects the connector to receive the new
+text; the check is to ask a general Salesforce scoping question with the connector on and see no tool called.
 

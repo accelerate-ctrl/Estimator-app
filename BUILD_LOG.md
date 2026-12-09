@@ -8261,6 +8261,26 @@ less the seven Analytics tests); `tsc --noEmit` clean; the web and artifact buil
 changes audited as `client: artifact`, the worksheet upload staged. No backend file changed since the 2609 passed
 above.
 
+## The sign-in page as it was; the connector says definitively when a tool is called (2026-12-09, PLAN.md §68.2, §69)
+
+At the owner's correction and instruction.
+
+**Sign-in page.** `frontend/public/welcome.html` restored from `main`; the restyling removed from
+`frontend/src/styles.css`; the `Landing` of `App.tsx` as on `main` but for the "Live analytics" entry.
+
+**Connector.** `backend/app/mcp/server.py`: `INSTRUCTIONS` rewritten, 1,750 characters, `INSTRUCTIONS_LIMIT` 2,000;
+CALL A TOOL ONLY IF, NEVER CALL A TOOL, WHEN YOU DO, in that order. `backend/app/mcp/tools.py`: `GATE_READ`,
+`GATE_WRITE`, `listed_description` (the condition opens each listed description; stored descriptions unchanged);
+`search_scope_items` says what `q` reads, that only APPROVED linkage feeds two of its filters and that an unlisted
+item does not exist; `get_revision` and `calculate_revision` corrected to cost for Administrators and Margin
+Viewers, the margin for every estimator. `backend/tests/test_mcp_tool_list.py`: the instructions' length, order
+and phrases; every listed tool's condition. `docs/MCP_CONNECTOR.md`. No tool name, parameter, response field,
+route, role, engine, rule or schema change.
+
+Verified on a fresh `make db-gate` database: the gate passed; the backend suite, 2610 passed; the browser suite,
+83 passed; `tsc --noEmit` clean; the web and artifact builds. Not verified: how Claude behaves with the new text in a
+real conversation (PLAN.md §69.3).
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```
