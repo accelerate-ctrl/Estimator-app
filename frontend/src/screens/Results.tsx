@@ -391,6 +391,10 @@ function weekGroups(fe: any): WeekGroup[] {
   return out;
 }
 
+/** The last week of the timeline, as the revision's phases give it (the run's own figure where there are none). */
+export const lastWeekOf = (fe: any): number =>
+  (fe.phases ?? []).reduce((m: number, p: any) => (p.weeks > 0 && Number(p.end_week) > m ? Number(p.end_week) : m), 0) || fe.derived.total_weeks;
+
 const buildLabel = (fe: any) => {
   const n = fe.sprints?.length ?? fe.derived.sprints;
   return n === 1 ? "Sprint 1" : `Sprints 1–${n}`;
@@ -411,7 +415,7 @@ export function Timeline({ fe }: { fe: any }) {
           </div>
         ))}
       </div>
-      <div className="tl-axis"><span>Week 1</span><span>Week {fe.derived.total_weeks}</span></div>
+      <div className="tl-axis"><span>Week 1</span><span>Week {lastWeekOf(fe)}</span></div>
     </div>
   );
 }
@@ -455,7 +459,7 @@ export function StaffingPlan({ fe, mv, revisionId, canAdjust, cells, onLive, onS
   const [busy, setBusy] = useState(false);
   const table = useRef<HTMLTableElement>(null);
   const t = fe.totals;
-  const total = fe.derived.total_weeks;
+  const total = lastWeekOf(fe);
   const weeks: number[] = Array.from({ length: total }, (_, i) => i + 1);
   const groups = weekGroups(fe);
   const groupOf: Record<number, WeekGroup> = {};

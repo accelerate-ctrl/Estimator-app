@@ -1,10 +1,12 @@
 import { useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../../api";
 import type { Me } from "../../App";
 import { TIER_LABELS, startDownload, useLoad } from "../../components/common";
-import { GateList, LanesAndChecks, RevisionActions, StaffingPlan, Timeline, TryChanges, money, num, pct, type Live } from "../../screens/Results";
+import { GateList, LanesAndChecks, RevisionActions, StaffingPlan, TryChanges, money, num, pct, type Live } from "../../screens/Results";
 import { canPassFiles, usd0 } from "./shared";
+import TimelineBar, { timelineOf } from "./TimelineAdjust";
+import PSQuote, { PS_QUOTE_LABEL, psQuoteState } from "./PSQuote";
 
 /** The full estimate, step 3. The figures are the stored run's (GET /api/revisions/{id}); the timeline bar and the
  * staffing plan are the application's own components, unchanged (adjustable by hand, as before). Around them: the
@@ -15,6 +17,7 @@ const TABS: Array<[string, string]> = [["estimate", "Estimate and staffing plan"
 export default function FullEstimate({ me }: { me: Me }) {
   const { estimateId, revisionId } = useParams();
   const nav = useNavigate();
+  const [sp, setSp] = useSearchParams();
   const [revision, reloadRevision, loadError] = useLoad<any>(() => api.get(`/api/revisions/${revisionId}`), [revisionId]);
   const [estimate] = useLoad<any>(() => api.get(`/api/estimates/${estimateId}`), [estimateId]);
   const [error, setError] = useState<any>(null);
@@ -52,6 +55,11 @@ export default function FullEstimate({ me }: { me: Me }) {
   const margin = live ? (live.totals ? marginOf(live.totals) : undefined) : marginOf(t);
   const cost = live ? live.totals?.cost : t?.cost;
   const toStudio = () => nav(`/estimates/${estimateId}`);
+  // every week count on this screen is read from the timeline the revision returned
+  const tl = timelineOf(fe);
+  const quote = psQuoteState(revision, estimate);
+  const quoteOpen = sp.get("view") === "psquote" && quote.ok && !!fe;
+  const setQuoteOpen = (on: boolean) => { const n = new URLSearchParams(sp); if (on) n.set("view", "psquote"); else n.delete("view"); setSp(n); window.scrollTo(0, 0); };
 
   const setTick = async (on: boolean) => {
     setError(null); setTicking(on);
@@ -74,13 +82,17 @@ export default function FullEstimate({ me }: { me: Me }) {
             <span className="zw-saved"><i />{estimate?.client_name || "No client"} · Revision {revision.revision_no} · {fe ? (stale ? "lines changed since it was calculated" : "calculated and saved") : "not produced yet"}</span>
           </div>
           <div className="zw-acts">
+            <span className="zq-btnwrap" title={quote.ok ? "Open the PS Quote submission preview" : quote.reason ?? undefined}>
+              <button className="b pri" disabled={!quote.ok} aria-disabled={!quote.ok} aria-describedby={quote.ok ? undefined : "ps-quote-why"} onClick={() => setQuoteOpen(true)} data-testid="ps-quote-open">{PS_QUOTE_LABEL}</button>
+              {!quote.ok && <span id="ps-quote-why" className="sr-only" data-testid="ps-quote-why">{quote.reason}</span>}
+            </span>
             {fe && editable && <button className="b ghost-d" onClick={() => setTryOpen(true)} data-testid="try-open">Try changes</button>}
             {canPassFiles() && <button className="b ghost-d" onClick={() => void exportXlsx()} data-testid="export-full">Export to Excel</button>}
             <span className="zr-revwrap"><RevisionActions revisionId={revisionId!} estimateId={estimateId!} onError={setError} /></span>
             <button className="b ghost-d" onClick={() => nav("/")} data-testid="results-home">My estimates</button>
           </div>
         </div>
-        {fe && (
+        {fe && !quoteOpen && (
           <nav className="zw-tabs" role="tablist" aria-label="Full estimate">
             {TABS.filter(([k]) => k !== "hours" || (run && !hideFigures)).map(([k, label]) => (
               <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)} data-testid={`zr-tab-${k}`}>{label}</button>
@@ -89,15 +101,17 @@ export default function FullEstimate({ me }: { me: Me }) {
         )}
       </section>
 
-      {(tab === "estimate" || !fe) && <section className="zr-fe-hero">
+      {quoteOpen && <div className="zr-fe-body"><PSQuote revision={revision} estimate={estimate} mv={mv} onBack={() => setQuoteOpen(false)} /></div>}
+
+      {!quoteOpen && (tab === "estimate" || !fe) && <section className="zr-fe-hero">
         <div className="wrap">
           {error && <div className="zr-note err" role="alert">{error.message}<button className="b sm" onClick={() => setError(null)}>Dismiss</button></div>}
           {notice && <div className="zr-note" role="status">{notice}<button className="b sm" onClick={() => setNotice(null)}>OK</button></div>}
           {fe ? (<>
             <div className="figs" aria-live="polite">
               <div className="f main in"><span>{ticked ? "Price with contingency" : "Price"}</span><b data-testid="fe-price">{money(ticked ? price : revenue)}</b>
-                <small>{ruleTotals && Number(ruleTotals.revenue) !== Number(revenue) ? `The rules gave ${money(ruleTotals.revenue)}; the staffing plan was adjusted` : `over ${d.total_weeks} weeks`}</small></div>
-              <div className="f in" style={{ animationDelay: "60ms" }}><span>Weeks</span><b data-testid="fe-stat-total_weeks">{d.total_weeks}</b></div>
+                <small>{ruleTotals && Number(ruleTotals.revenue) !== Number(revenue) ? `The rules gave ${money(ruleTotals.revenue)}; the staffing plan was adjusted` : `over ${tl.totalWeeks} weeks`}</small></div>
+              <div className="f in" style={{ animationDelay: "60ms" }}><span>Weeks</span><b data-testid="fe-stat-total_weeks">{tl.totalWeeks}</b></div>
               <div className="f in" style={{ animationDelay: "90ms" }}><span>Staffed hours</span><b data-testid="fe-stat-staffed_hours">{num(staffed, 2)}</b></div>
               <div className="f in" style={{ animationDelay: "120ms" }}><span>Margin {ticked ? "with contingency" : "without contingency"}</span><b data-testid="fe-stat-margin">{margin === undefined ? "…" : pct(margin)}</b></div>
               {mv && <div className="f in" style={{ animationDelay: "150ms" }}><span>Cost · margin viewers only</span><b data-testid="fe-stat-cost">{cost === undefined ? "…" : money(cost)}</b></div>}
@@ -112,8 +126,8 @@ export default function FullEstimate({ me }: { me: Me }) {
             <div className="chips" data-testid="fe-derived">
               <span className="chip" title={fe.explanations?.size}>Size <b>{d.size}</b></span>
               <span className="chip" title={fe.explanations?.role_tier}>Role tier <b>{TIER_LABELS[d.role_tier] ?? d.role_tier}</b></span>
-              <span className="chip" title={fe.explanations?.builders}><b>{d.builders}</b> {d.builders === 1 ? "builder" : "builders"} · <b>{d.sprints}</b> {d.sprints === 1 ? "sprint" : "sprints"}</span>
-              <span className="chip">Build <b>{d.build_weeks}</b> {d.build_weeks === 1 ? "week" : "weeks"}</span>
+              <span className="chip" title={fe.explanations?.builders}><b>{d.builders}</b> {d.builders === 1 ? "builder" : "builders"} · <b data-testid="fe-sprints">{tl.sprintCount}</b> {tl.sprintCount === 1 ? "sprint" : "sprints"}</span>
+              <span className="chip">Build <b data-testid="fe-build-weeks">{tl.buildWeeks}</b> {tl.buildWeeks === 1 ? "week" : "weeks"}</span>
               <span className="chip">Build hours <b>{num(t.build_hours, 2)}</b></span>
               <span className="chip">Complexity <b>{fe.settings.complexity}</b> · New logo <b>{fe.settings.new_logo ? "Yes" : "No"}</b> · <b>{fe.settings.location}</b></span>
             </div>
@@ -129,13 +143,12 @@ export default function FullEstimate({ me }: { me: Me }) {
         </div>
       </section>}
 
-      <div className="zr-fe-body">
+      {!quoteOpen && <div className="zr-fe-body">
         {toComplete && <GateList gates={(withdrawn?.gates ?? revision.gates ?? []).filter((g: any) => g.id !== "G5")} text={withdrawn?.text} onOpen={() => toStudio()} />}
 
         {fe && tab === "estimate" && (
           <section>
-            <div className="zr-sec-title"><h3>Timeline</h3><span>{d.total_weeks} weeks, phase by phase</span></div>
-            <Timeline fe={fe} />
+            <TimelineBar revision={revision} editable={editable} onChanged={reloadRevision} onError={setError} />
           </section>
         )}
         {fe && tab === "estimate" && (
@@ -180,7 +193,7 @@ export default function FullEstimate({ me }: { me: Me }) {
             Run {run.run_id} · rules {run.rule_version}{run.rate_card_version ? ` · rate card ${run.rate_card_version}` : ""} · input hash <code>{run.input_hash}</code>: the same input always reproduces this result.
           </p>
         )}
-      </div>
+      </div>}
 
       {tryOpen && fe && (
         <TryChanges revision={revision} me={me} mv={mv} onClose={() => setTryOpen(false)}
@@ -263,7 +276,7 @@ function keyFigure(step: string, fe: any, entries: any[]): { label: string; valu
   switch (step) {
     case "scope": return { label: "Build hours", value: num(t.build_hours, 2), note: `of ${num(t.scope_hours, 2)} scope hours` };
     case "size": return { label: "Size", value: String(d.size), note: `Role tier ${TIER_LABELS[d.role_tier] ?? d.role_tier}` };
-    case "timeline": return { label: "Total length", value: `${d.total_weeks} weeks`, note: `${d.builders} ${d.builders === 1 ? "builder" : "builders"} · ${d.sprints} ${d.sprints === 1 ? "sprint" : "sprints"}` };
+    case "timeline": { const tl = timelineOf(fe); return { label: "Total length", value: `${tl.totalWeeks} weeks`, note: `${d.builders} ${d.builders === 1 ? "builder" : "builders"} · ${tl.sprintCount} ${tl.sprintCount === 1 ? "sprint" : "sprints"}` }; }
     case "team": return { label: "Staffed hours", value: num(t.staffed_hours, 2), note: `${(fe.rows ?? []).length} rows in the staffing plan` };
     case "price": return { label: "Revenue", value: usd0(t.revenue), note: `Contingency ${pct(t.contingency_pct)} · ${usd0(t.contingency)}` };
     default: return { label: entries[0]?.title ?? "", value: entries[0]?.value ?? "" };

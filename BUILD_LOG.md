@@ -8323,6 +8323,44 @@ parameter). No tool name, parameter, response field, route, role, engine, rule o
 
 Verified on a fresh `make db-gate` database: the gate passed; the backend suite, 2610 passed.
 
+## The review of 10 December on the page: Refine reordered, the timeline adjusted in its bar, a PS Quote preview (2026-12-12)
+
+At the owner's instruction after the review with Sam. Front end only: no DDL, engine, rule, route or connector
+change. Published to the organisation's artifact as version 1797023008-4a3c.
+
+`frontend/src/artifact/refine/RefineLayer.tsx`: the scope lines are the last section; the Rates and the Rules
+sections are no longer drawn (hide only, the owner's ruling: `refine_rules` and `refine_change` in the Claude panel
+and `qa/artifact/walk.js` still read and change a refinement's rates and rules, and a refinement that has changed
+them calculates with them and no longer says so on the page).
+
+`frontend/src/artifact/redesign/TimelineAdjust.tsx` (new): the timeline bar above the staffing plan, each phase a
+button with an "Adjust" strip, Build naming its sprints; a clicked phase opens weeks − / + (Build: sprints too), an
+optional reason and Done under the bar. A change is sent as the connector tools `set_timeline_adjustment` and
+`clear_timeline_adjustments` and the revision is read again; nothing is worked out on the page. The connector lists
+neither tool yet, so the control says "Timeline adjustments arrive with the next Estimator update" and sends
+nothing: the sending path is not exercised. `timelineOf` reads total weeks, build weeks and the sprint count from
+the phases and sprints the revision returned; `FullEstimate.tsx`, `Studio.tsx` and `screens/Results.tsx`
+(`lastWeekOf`: the timeline axis and the staffing plan's week columns) read through it.
+
+`frontend/src/artifact/redesign/PSQuote.tsx` (new): the button "PS Quote" (`PS_QUOTE_LABEL`) leads the full
+estimate's bar, enabled for the latest revision when calculated, not stale and with no blocking gate failing
+(`psQuoteState`), the reason as its tooltip otherwise; it opens the read-only "PS Quote submission" view (banner
+"Submission to Salesforce is not live yet.", totals, timeline, staffing rows; cost for margin viewers), which makes
+no call of any kind.
+
+`frontend/src/artifact/api.ts` and `frontend/src/api.ts`: `connectorHas`, `connectorCall` (the web build answers
+that no tool is listed). `workspace.css`: the styles; under 1200 px the staffing plan's pinned total and money
+columns scroll with the table instead of covering the weeks.
+
+`docs/handoff/TIMELINE_ADJUSTMENT_BACKEND_PROMPT.md`: the brief for the back end and the two connector tools,
+with the arguments and the fields this page sends and reads.
+
+Verified in the browser against the live database on one estimate: scope hours, staffed hours, weeks and revenue
+as the database lists them, before and after; Refine's order; the bar and a clicked phase at a narrow and a wide
+window; the PS Quote view; home, workspace, catalogue and Admin Console load. `psQuoteState` and `timelineOf` by a
+scripted check (stale, a blocking gate, not calculated, not the latest revision; labels following returned phases).
+`tsc --noEmit` clean; the web build builds. Not run: `make db-gate`, the backend suites, `qa/artifact/walk.js`.
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```
