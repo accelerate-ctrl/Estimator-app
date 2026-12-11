@@ -8352,7 +8352,7 @@ no call of any kind.
 that no tool is listed). `workspace.css`: the styles; under 1200 px the staffing plan's pinned total and money
 columns scroll with the table instead of covering the weeks.
 
-`docs/handoff/TIMELINE_ADJUSTMENT_BACKEND_PROMPT.md`: the brief for the back end and the two connector tools,
+`docs/handoff/REVIEW_10_DEC_HANDOFF_PROMPT.md`: the brief for the whole change (page, PS Quote, back end and connector tools),
 with the arguments and the fields this page sends and reads.
 
 Verified in the browser against the live database on one estimate: scope hours, staffed hours, weeks and revenue
