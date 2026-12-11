@@ -7284,3 +7284,245 @@ given when it happens. The sixty-odd tools that are not listed keep their descri
 No tool name, parameter, response field, route, role, engine, rule or schema change. A test holds each listed
 description to 200 characters, three sentences and no directive wording.
 
+
+## 72. The timeline adjusted by hand: a phase's weeks and Build's sprints, with the plan and every total rebuilt (2026-12-11; proposed, awaiting the owner's approval; nothing built)
+
+**The owner (review of 10 December 2026):** a timeline adjustment recomputes the estimate the same way a staffing
+adjustment does. Adding one sprint rebuilds the whole staffing plan, and staffed hours, revenue, cost, contingency and
+margin are all recalculated. The page (the timeline bar of §A3 of the review's brief, built on
+`claude/artifact-timeline-psquote`) already calls `set_timeline_adjustment` and `clear_timeline_adjustments` and shows
+what the revision returns; this section is the back end and the connector behind it.
+
+Nothing below is built. The schema and the engine are not touched until this section is approved.
+
+### 72.1 What was read, and what is mirrored
+
+The staffing adjustment (§52.16) is the model: table `estimate.staffing_adjustment` and its frozen-revision trigger
+(migration `0026`); the routes `GET / PUT / DELETE /api/revisions/{id}/staffing-adjustments` (they live in
+`backend/app/modules/calculation.py`, not in `estimates.py` as the brief names it; the new routes go beside them);
+`adjustments.apply`, applied after the engine inside `perform_calculation`; the cells in the input hash only when
+there are any (`snapshot.py`); the copy to a new revision (`estimates.py`); the audit rows `ADJUST_STAFFING` and
+`CLEAR_STAFFING_ADJUSTMENTS`; and each set or clear recalculating the revision in the same request.
+
+One thing cannot be mirrored. A staffing adjustment is laid over the engine's finished result. A timeline adjustment
+cannot be: the staffing rows are built from the phases (the lanes are split over the Build weeks, the shared and
+fixed roles span the project's weeks), so the rows have to be built on the adjusted phases. That needs the engine to
+accept the adjustment as an input (72.3), which is why this section asks for approval.
+
+### 72.2 Storage: migration `0030_timeline_adjustment.sql`
+
+`schema.sql` and the existing migrations are not edited.
+
+```
+estimate.timeline_adjustment
+  revision_id    uuid         NOT NULL  REFERENCES estimate.estimate_revision ON DELETE CASCADE
+  phase_key      text         NOT NULL  CHECK (phase_key IN ('pre','disc','s0','build','uat','train','golive','post'))
+  delta_weeks    integer      NOT NULL DEFAULT 0
+  delta_sprints  integer      NOT NULL DEFAULT 0   CHECK (phase_key = 'build' OR delta_sprints = 0)
+  reason         text         NULL                 -- optional; blank is stored as NULL
+  adjusted_by    text         NOT NULL
+  adjusted_at    timestamptz  NOT NULL DEFAULT now()
+  PRIMARY KEY (revision_id, phase_key)
+  CHECK (delta_weeks <> 0 OR delta_sprints <> 0)   -- a phase at the calculated length has no row
+```
+
+- One row a revision and phase. A phase returned to the calculated length (both differences 0) has its row removed,
+  as a staffing cell set to the rules' own figure has.
+- The same frozen-revision protection as `staffing_adjustment`: a trigger `trg_frozen_revision` on the table, its own
+  function `estimate.trg_frozen_revision_timeline_adjustment()` with the same definition of frozen (any status but
+  DRAFT or CALCULATED; `estimate.allow_frozen_write` for the whole-estimate delete) and the constraint name
+  `revision_is_frozen`.
+- Grants as `staffing_adjustment` has them, guarded the same way.
+- A structural bound, not a rule: each difference is held between −520 and 520 by a CHECK, so a mistyped figure
+  cannot ask for a plan of a hundred thousand weeks. It is the kind of limit `MAX_HOURS` is on the staffing routes.
+
+### 72.3 Meaning, and the one change to the engine
+
+**The calculated timeline** is the one the rules produce from the scope and the four settings, exactly as today
+(`timeline.phases_of`). It is always computed first and is never changed.
+
+**An adjustment** is a phase's whole difference from the calculated timeline, not a step:
+
+- `delta_weeks` on any phase: the phase's weeks = calculated weeks + `delta_weeks`.
+- `delta_sprints` on Build only: Build's weeks = (calculated sprints + `delta_sprints`) × `time.sprintLengthWeeks`
+  + `delta_weeks`. The sprint length is read from the run's rule set; no number is written in the code.
+- Sending +1 twice leaves the phase one week longer. 0 returns that difference to the calculated one. A field left out
+  of a call is left as it is on record (the page sends `delta_weeks` or `delta_sprints`, never both).
+
+**Only the adjusted phase changes length.** The phases after it move; their own lengths stay as calculated. In
+particular, adding a sprint lengthens Build by one sprint and does not lengthen Discovery, Sprint 0, UAT or Training,
+although the rules derive those from the sprint count. Reason: the calculated lengths answer "what does this scope
+need", which the adjustment does not change, and every phase can be adjusted on its own. (Decision 1 below.)
+
+**The engine.** `run(lines, deal, params, rates, timeline=None)` gains one optional input: `{phase_key: {delta_weeks,
+delta_sprints}}`. With `None` or an empty one, not a line of the existing path runs differently and the result is
+the same object as today, so `v2_golden_expected.json` is reproduced exactly (the golden test runs unchanged, and a new
+test asserts `run(..., timeline={})` equals `run(...)` on every golden case). With an adjustment:
+
+1. steps A to C and the calculated phases run as now (size, tier, builders and contingency come from the scope and
+   are not touched by a timeline adjustment);
+2. a new function in `engine/timeline.py`, `adjust(phases, sprints, timeline, params)`, returns the eight phases with
+   the adjusted weeks and their start and end weeks recomputed end to end by the same arithmetic as `phases_of`
+   (Dn = Cn + Bn − 1; C(n+1) = Dn + 1; a phase at 0 weeks stays in the list with no start or end);
+3. steps E to H run on the adjusted phases with the rules as they are: each lane is split over the adjusted Build
+   weeks (`lane_staffing`), the shared, fixed and scoped roles span the adjusted weeks, rows are priced and traced
+   as now. This is what "rebuilds the whole staffing plan" means: longer Build, the same scoped build hours over more
+   weeks (fewer or lighter builders a week), and every role that spans the project staffed for longer.
+
+No rule, percentage, band or rate is changed, and none is written in the code. `derived.build_weeks` and
+`derived.total_weeks` are the adjusted ones; `derived.sprints` is the number of sprints Build is cut into
+(`full_estimate.sprints[]`, the last one shorter when Build's weeks are not a whole number of sprints), so the three
+agree with the phases everywhere. `derived.builders`, size and tier stay the scope's.
+
+The engine records what it did in the fact record: each `phase:{key}` fact carries the adjusted weeks, start and end,
+and, when adjusted, `calculated_weeks`; a new fact `timeline_adjustment` carries the calculated and adjusted totals.
+
+This is a stated departure from "the engine follows document 11": document 11 has no such input. It is recorded
+here, as §52.3 is, and `CLAUDE.md`'s rule is reworded on approval (72.10).
+
+### 72.4 Order of application, and hand staffing adjustments
+
+Timeline adjustments first (inside the engine run), then the staffing plan on the adjusted timeline, then the hand
+staffing adjustments by `adjustments.apply`, as now. "The rules' own figure" for a staffing cell (what it is adjusted
+from, and what clears it) becomes the plan on the adjusted timeline.
+
+**A hand staffing adjustment whose week no longer exists or has moved phase** (Decision 2 below). Proposed: exactly
+what happens today when a change of scope moves the timeline under a hand adjustment. A staffing adjustment is a row
+and a week number. It stays on that week number. If the row is still in the plan and the week is within the project,
+it applies there, whichever phase that week now belongs to. If the row has left the plan (for example a lane's
+part-time row that the longer Build no longer needs) or the week is past the new end, it is dropped, deleted and
+listed in the response (`dropped_adjustments`, reasons `ROW_NOT_IN_PLAN` / `WEEK_NOT_IN_PLAN`), as now. The check
+`STAFFING_ADJUSTED` keeps saying which rows carry hand adjustments. Nothing is moved silently to another week.
+
+**A timeline adjustment the calculated timeline can no longer take.** A later change of scope, or a newly published
+rule set, can shorten the calculated timeline so that a saved difference would take a phase below zero or Build below
+one sprint. At that calculation the adjustment is dropped, deleted and listed (`dropped_timeline_adjustments`, with
+the phase and the reason), the way a staffing adjustment is; the calculation itself is never refused for it. Try
+changes and the publish impact preview list it and delete nothing, as they do for staffing adjustments.
+
+### 72.5 Refusals (set time)
+
+Each has a code in `docs/ERROR_CODES.md` (by the generator) and a sentence saying what to do.
+
+| Case | Status and code |
+|---|---|
+| An unknown phase | 422 `UNKNOWN_PHASE`, with the eight keys |
+| `delta_sprints` on a phase other than Build | 422 `SPRINTS_ON_BUILD_ONLY` |
+| Neither `delta_weeks` nor `delta_sprints` nor `reason` sent | 422 `NOTHING_TO_ADJUST` |
+| A phase below zero weeks | 422 `PHASE_BELOW_ZERO`, with the calculated weeks and the lowest difference allowed |
+| Build below one sprint (fewer weeks than `time.sprintLengthWeeks`) when the scope has build hours | 422 `BUILD_BELOW_ONE_SPRINT` |
+| Build adjusted when the scope has no build hours (no lane, calculated Build 0) | 422 `NO_BUILD_TO_ADJUST` |
+| A difference outside the structural bound | 422 (the request model's own validation) |
+| A frozen or superseded revision | 409 `REVISION_IMMUTABLE` (from `_revision_for(write=True)`, as now) |
+| A revision with no calculation | 409 `NOT_CALCULATED` ("Calculate the full estimate first.") |
+| A caller who does not own the estimate | 403, as every write (`_revision_for`) |
+| A scope that fails a gate | 409 `ESTIMATE_GATES_FAILED`, before anything is written |
+
+"Below what the scoped build hours need": the rules set no such floor. `lane_staffing` staffs the scoped hours over
+whatever Build weeks there are (more full-time builders on a shorter Build), so one sprint is the only floor. The
+existing checks (`LANE_SHORTFALL`, `RATIO_CAPPED`) still report what a short Build does.
+
+### 72.6 Routes (in `calculation.py`, beside the staffing ones)
+
+- `GET /api/revisions/{revision_id}/timeline-adjustments`: the eight phases with `calculated_weeks`, `weeks`,
+  `delta_weeks`, `delta_sprints` (Build), the lowest difference each allows, the calculated and adjusted totals of
+  weeks and sprints, and the adjustments on record.
+- `PUT` the same path, body `{phase, delta_weeks?, delta_sprints?, reason?}` (unknown fields refused). A reason left
+  out leaves the reason on record; an empty one removes it. A call that changes nothing stores no run and no audit row.
+- `DELETE` the same path: clears them all.
+
+`PUT` and `DELETE` use `_revision_for(write=True)` (owner, lock, editable status), validate against the calculated
+timeline, write, then recalculate with `perform_calculation` in the same transaction and return the revision
+payload (plus `changed` / `cleared`, and both dropped lists). So the stored run is never stale because of an
+adjustment. Audit: `ADJUST_TIMELINE` and `CLEAR_TIMELINE_ADJUSTMENTS` on `estimate.estimate_revision`, with the phase,
+the differences before and after and the reason; the `CALCULATED` event the recalculation records, as for staffing
+adjustments. `docs/openapi.json` regenerated.
+
+Input hash: `timeline_adjustments` (`[phase, delta_weeks, delta_sprints]`, in phase order) joins the snapshot only when
+there are any, so every revision without one keeps the hash it has. The reason is not in the hash (it decides no
+figure); a change of reason alone still stores a new run so the description carries it.
+
+Copy to a new revision: the rows are copied with the staffing adjustments and applied at its next calculation.
+
+### 72.7 Connector tools (`backend/app/mcp/tools.py`, both in `LISTED`)
+
+- `set_timeline_adjustment(revision_id, phase, delta_weeks?, delta_sprints?, reason?)`: "Lengthen or shorten a phase of
+  a revision's timeline, in weeks, or Build in sprints. Each figure is the whole difference from the calculated
+  timeline. The staffing plan and totals are recalculated."
+- `clear_timeline_adjustments(revision_id)`: "Return a revision's timeline to the calculated one. The staffing plan
+  and totals are recalculated."
+
+Each within §71's limits (200 characters, three sentences, no directive wording). They answer compactly as
+`set_staffing_adjustment` does. The listed tools become twenty-one.
+
+### 72.8 What the revision returns
+
+As the brief's C5, with these names (none differs from what `TimelineAdjust.tsx` already reads):
+
+- `full_estimate.phases[]`: `key, label, seq, weeks, start_week, end_week`, adjusted, plus `calculated_weeks` on every
+  phase of an adjusted timeline. A phase at zero stays, `weeks: 0`, start and end null.
+- `full_estimate.sprints[]`: cut from the adjusted Build.
+- `full_estimate.derived.total_weeks / build_weeks / sprints`: the adjusted ones (72.3).
+- `full_estimate.rows[]`, `lines[]`, `totals`, `checks`: of the adjusted plan. A new check `TIMELINE_ADJUSTED`, listed
+  always like `STAFFING_ADJUSTED` ("The timeline is as the rules produced it." / "The timeline was adjusted by hand:
+  Build +2 weeks (1 sprint), UAT −1 week; 21 weeks in place of 20.").
+- `revision.timeline_adjustments[]`: `{phase, delta_weeks, delta_sprints, reason, adjusted_by, adjusted_at}`
+  (`delta_sprints` null off Build); `[]` when none.
+- `full_estimate.adjustments.timeline`: `{base_total_weeks, total_weeks, base_build_weeks, build_weeks, base_sprints,
+  sprints, phases: [{phase, label, calculated_weeks, weeks, delta_weeks, delta_sprints, reason}], rule_totals}`, where
+  `rule_totals` are the staffed hours, revenue, contingency, price and cost of the same scope on the calculated
+  timeline (a second engine run, not stored as a run; cost stripped for a reader who may not see it, as everywhere).
+  `full_estimate.adjustments` is today either null or the staffing summary; every reader of it (Results, the export,
+  the staffing routes, the description, the page) is checked so that a timeline adjustment alone is not shown as a
+  hand-adjusted staffing plan.
+- `full_estimate.description`: a new entry in the Timeline group, "Timeline adjusted by hand", from the fact record:
+  each adjusted phase, the weeks the rules gave and the weeks now, the reason as entered where there is one, the
+  project's length before and after, and what the estimate was on the calculated timeline (staffed hours and revenue;
+  no cost, as the description names none). The phase entries state the adjusted weeks and say what the rules gave.
+  The one-line `explanations.total_weeks` says the timeline is adjusted instead of "sprints × P2".
+- The estimates list reads the latest run, so its weeks, staffed hours and price are the adjusted ones; its `adjusted`
+  flag also turns on for a timeline adjustment.
+- The Excel export reads the stored run, so its timeline and staffing plan are the adjusted ones; the Summary names
+  the adjustment (the check's sentence and the reasons).
+
+### 72.9 The page (after the back end; brief C6)
+
+`frontend/src/artifact/tools.ts` regenerated; the two names added to the Estimator MCP entry of
+`frontend/artifact.capabilities.json`; `qa/artifact/walk.js` extended. The bar is not redesigned. One small change is
+proposed (Decision 3): the bracket on a phase ("12 wk (+2)") reads `weeks − calculated_weeks` from the returned phase
+when present, instead of `delta_weeks` on record alone, so that a Build lengthened by a sprint shows its two weeks.
+PS Quote needs no change: it reads the same phases, totals and rows; it is checked against the full estimate after an
+adjustment, with its enabled and disabled states.
+
+### 72.10 `CLAUDE.md`, the documents and the tests
+
+- `CLAUDE.md`, the staffing rule, reworded on approval: "The staffing plan may be adjusted by hand after the engine has
+  produced it, and the timeline may be adjusted by hand, phase by phase (PLAN §72): the engine then builds the plan on
+  the adjusted phases. No rule is ever changed by an adjustment."
+- `handoff_v2/docs/` are not edited (they are the hand-off of record); the departure from document 11 is this section,
+  and `docs/qa/DEVIATIONS.md` records it with the test that enforces it.
+- Engine tests: golden unchanged with no adjustment and with an empty one; one more sprint rebuilds the plan and every
+  total; a week added to and taken from each of the eight phases; a zero-week phase; set then clear returns the
+  calculated figures exactly; a difference is whole, not a step; rows, grid, line trace and totals reconcile on an
+  adjusted timeline; no constant (the existing `test_engine_no_constants` covers the new function).
+- Route and connector tests: the two tools and the three routes; each refusal of 72.5; ownership; a frozen revision
+  (route and trigger); the audit rows; the copy to a new revision; the hash unchanged without an adjustment; a
+  staffing adjustment kept, and one dropped, when the timeline moves under it; a timeline adjustment dropped when the
+  scope shrinks; cost never served to a reader who may not see it (`rule_totals` included).
+- `make db-gate` on a fresh database; `validation.sql` passes unchanged.
+- Release 2.2.0 is taken by §54's proposal, so this is recorded in `BUILD_LOG.md` under the version the owner names
+  (proposed 2.1.3).
+
+### 72.11 Decisions asked of the owner
+
+1. **Only the adjusted phase changes length** (72.3): one more sprint lengthens Build alone; Discovery, Sprint 0, UAT
+   and Training keep their calculated weeks unless adjusted themselves. The alternative (re-deriving them from the
+   adjusted sprint count) makes one click move four phases.
+2. **A hand staffing adjustment stays on its week number** (72.4) and is dropped and listed only when its row or week
+   is no longer in the plan, as today when the scope changes. The alternative is to clear every hand staffing
+   adjustment whenever the timeline is adjusted.
+3. **The bracket on a phase of the bar** reads the returned `calculated_weeks` (72.9). Without it, a Build lengthened
+   by a sprint shows no bracket.
+4. **The engine takes the timeline adjustment as an optional input** (72.3) and `CLAUDE.md`'s rule is reworded
+   (72.10). There is no way to rebuild the plan on adjusted phases outside the engine.
+5. **Migration `0030`** as in 72.2.
