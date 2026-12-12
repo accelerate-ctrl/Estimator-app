@@ -8409,6 +8409,10 @@ vectors, `test_engine_timeline_adjustment.py` and `test_timeline_adjustment_rout
 `dist-artifact/index.html`; `npm run build` builds; `qa/artifact/walk.js` against a local back end at 1440 px and at
 800 px, light and dark: 28 screens with no error notice and every check above true. Not run: the `e2e/` suite.
 
+`qa/offering_map/isolation_gate.py`: migration 0030's four objects named as its own, as 0026's were. The first CI
+run on the pull request failed at `make offering-gates` (ISOLATION BROKEN) because they were not; that gate had not
+been run locally before the push. Run since: it passes.
+
 Not published: the artifact named in the brief is not reachable from the session that did this work, and the back
 end is not deployed. Until it is, the published page keeps saying that timeline adjustments arrive with the next
 Estimator update.

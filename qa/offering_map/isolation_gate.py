@@ -140,7 +140,7 @@ def main() -> int:
                "removed": sorted(k for k in final if k not in final_0019)}
     # step 7: 0022 (the integrity guards, PLAN.md §41), 0023 (the stable link, §43), 0024 (§45), 0025 (version 2, §49),
     # 0026 (the refined estimate, §52.11), 0027 (the line's to_confirm, §53.9 answer 5), 0028 (the line's chosen
-    # role, §53.9 answer 12) and 0029 (the artifact's document store, §55.4) are cross-schema BY DESIGN: 0022 adds triggers on
+    # role, §53.9 answer 12), 0029 (the artifact's document store, §55.4) and 0030 (the timeline adjustments, §72) are cross-schema BY DESIGN: 0022 adds triggers on
     # estimate.* and gsim.scope_item, dq views, and re-creates mapping.v_scope_item_feature / v_scope_item_offering
     # so the catalogue rail reads the approved narrowing and the PUBLISHED offering (0019 made the offering layer the
     # mapping of record; 0022 makes the other schemas honour it). Its objects outside offering are reported, like
@@ -200,6 +200,11 @@ def main() -> int:
                 # 0029 (PLAN.md §55.4): the artifact's document store, one table and its key in schema estimate; nothing
                 # governed reads it, it changes no existing object and adds nothing in schema offering
                 "estimate.prototype_document", "estimate.prototype_document_pkey",
+                # 0030 (PLAN.md §72): the timeline adjustments, one table and its key in schema estimate with its
+                # frozen-revision guard, as 0026 added the staffing adjustments; it changes no existing object and adds
+                # nothing in schema offering
+                "estimate.timeline_adjustment", "estimate.timeline_adjustment_pkey",
+                "fn:estimate.trg_frozen_revision_timeline_adjustment()", "trg:estimate.timeline_adjustment.trg_frozen_revision",
                 }
     changed_0022_ok = set(by_0022["changed"]) <= OWN_0022
     added_0022_ok = set(by_0022["added"]) <= OWN_0022
