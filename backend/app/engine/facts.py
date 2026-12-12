@@ -65,6 +65,12 @@ class Facts:
         """A row the rules could have staffed and did not, with why: the branch that left it out."""
         self._absent.append(self._entry(key, rule, branch, paths, inputs or {}, lines))
 
+    def amend(self, key, inputs: dict):
+        """Further inputs on a derived value already recorded (a timeline adjustment, PLAN.md §72.3)."""
+        for entry in self._derived:
+            if entry["key"] == key:
+                entry["inputs"] = {**entry["inputs"], **{name: number(value) for name, value in inputs.items()}}
+
     def record(self, rows) -> dict:
         out = []
         for r in rows:

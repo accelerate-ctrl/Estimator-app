@@ -17,7 +17,7 @@ from ..events import record_audit, record_event
 from ..identity import User, current_user
 from ..offering_link import resolver
 from ..offering_link.labels import resolution_label
-from ..snapshot import SETTINGS_FIELDS, adjustment_rows, input_hash, input_snapshot, line_rows
+from ..snapshot import SETTINGS_FIELDS, adjustment_rows, timeline_rows, input_hash, input_snapshot, line_rows
 from .. import rule_params
 from ..engine.normalise import key as engine_key
 from . import full_estimate, gates, not_counted
@@ -232,6 +232,14 @@ def _staffing_adjustments(db, revision_id, fe: dict | None) -> list[dict]:
         (revision_id,)).fetchall()]
 
 
+def _timeline_adjustments(db, revision_id) -> list[dict]:
+    """The revision's timeline adjustments (PLAN.md §72): each adjusted phase's whole difference from the calculated
+    timeline, in the order of the phases. `delta_sprints` is Build's; it is null on every other phase."""
+    from . import timeline_adjustments
+    return [{**a, "delta_sprints": a["delta_sprints"] if a["phase"] == timeline_adjustments.BUILD else None}
+            for a in timeline_adjustments.rows_of(db, revision_id)]
+
+
 def _with_missing(line: dict, db=None) -> dict:
     """The line with `missing`: the fields it still lacks before gate G1 passes (PLAN.md §52.5), the
     Level or quantity nobody has chosen for an imported line among them (read when `db` is given)."""
@@ -244,7 +252,7 @@ def _calculation_stale(db, revision_id) -> bool:
     """Whether the revision has been calculated and no stored run describes it as it stands now: the same
     comparison of input hashes the revision payload makes."""
     rev = db.execute("SELECT * FROM estimate.estimate_revision WHERE revision_id = %s", (revision_id,)).fetchone()
-    current = input_hash(input_snapshot(rev, line_rows(db, revision_id), adjustment_rows(db, revision_id)))
+    current = input_hash(input_snapshot(rev, line_rows(db, revision_id), adjustment_rows(db, revision_id), timeline_rows(db, revision_id)))
     runs = db.execute("SELECT count(*) AS n, coalesce(bool_or(input_hash = %s), false) AS current FROM estimate.calculation_run WHERE revision_id = %s",
                       (current, revision_id)).fetchone()
     return bool(runs["n"]) and not runs["current"]
@@ -537,7 +545,7 @@ def _revision_payload(db, rev, viewer: User | None = None):
     # is the transaction clock, so two runs in one transaction tie and "latest"
     # becomes arbitrary. Preferring the run whose hash matches the lines in hand
     # is both deterministic and the question actually being asked.
-    current_hash = input_hash(input_snapshot(rev, lines, adjustment_rows(db, rev["revision_id"])))
+    current_hash = input_hash(input_snapshot(rev, lines, adjustment_rows(db, rev["revision_id"]), timeline_rows(db, rev["revision_id"])))
     run = db.execute(
         """
         SELECT r.run_id, r.rule_version, r.rate_card_version, r.triggered_by, r.input_hash, r.status, r.warnings, r.run_at,
@@ -598,6 +606,8 @@ def _revision_payload(db, rev, viewer: User | None = None):
                                                 versions_current=not rules_outdated and not rate_card_outdated) if fe else None),
             # the saved staffing adjustments, each with the rules' own figure for its cell where a served run knows it
             "staffing_adjustments": _staffing_adjustments(db, rev["revision_id"], fe),
+            # the saved timeline adjustments (PLAN.md §72): empty when the timeline is the calculated one
+            "timeline_adjustments": _timeline_adjustments(db, rev["revision_id"]),
             # decision D30: a reason for adjusted hours is optional; the lines that carry none are counted, never refused
             "adjusted_without_reason": without_reason,
             "rules_outdated": rules_outdated, "rate_card_outdated": rate_card_outdated,
@@ -705,7 +715,8 @@ def list_estimates(scope: str = "mine", include_archived: bool = False,
                 WHERE cr.revision_id = r.revision_id ORDER BY cr.run_at DESC LIMIT 1) AS revenue_with_contingency,
                -- My Estimates shows the estimate as saved (PLAN.md §52.7): the tick, both revenues, and whether the plan is adjusted
                r.include_contingency,
-               EXISTS (SELECT 1 FROM estimate.staffing_adjustment sa WHERE sa.revision_id = r.revision_id) AS adjusted,
+               (EXISTS (SELECT 1 FROM estimate.staffing_adjustment sa WHERE sa.revision_id = r.revision_id)
+                OR EXISTS (SELECT 1 FROM estimate.timeline_adjustment ta WHERE ta.revision_id = r.revision_id)) AS adjusted,
                EXISTS (SELECT 1 FROM estimate.calculation_run cr WHERE cr.revision_id = r.revision_id) AS has_run,
                -- document 12 §4: the latest revision calculated on rules or a card no longer active
                (EXISTS (SELECT 1 FROM estimate.calculation_run cr WHERE cr.revision_id = r.revision_id)
@@ -745,7 +756,7 @@ def list_estimates(scope: str = "mine", include_archived: bool = False,
         stale = False
         shown = None
         if row["has_run"]:
-            current = input_hash(input_snapshot(row, line_rows(db, row["latest_revision_id"]), adjustment_rows(db, row["latest_revision_id"])))
+            current = input_hash(input_snapshot(row, line_rows(db, row["latest_revision_id"]), adjustment_rows(db, row["latest_revision_id"]), timeline_rows(db, row["latest_revision_id"])))
             stale = db.execute(
                 "SELECT 1 FROM estimate.calculation_run WHERE revision_id = %s AND input_hash = %s LIMIT 1",
                 (row["latest_revision_id"], current),
@@ -973,6 +984,11 @@ def create_revision(estimate_id: UUID, db=Depends(get_db), user: User = Depends(
     db.execute(
         """INSERT INTO estimate.staffing_adjustment (revision_id, row_key, week_no, hours, adjusted_by, adjusted_at)
            SELECT %s, row_key, week_no, hours, adjusted_by, adjusted_at FROM estimate.staffing_adjustment WHERE revision_id = %s""",
+        (rev["revision_id"], prev["revision_id"]))
+    # and its timeline adjustments (PLAN.md §72), applied at the new revision's next calculation the same way
+    db.execute(
+        """INSERT INTO estimate.timeline_adjustment (revision_id, phase_key, delta_weeks, delta_sprints, reason, adjusted_by, adjusted_at)
+           SELECT %s, phase_key, delta_weeks, delta_sprints, reason, adjusted_by, adjusted_at FROM estimate.timeline_adjustment WHERE revision_id = %s""",
         (rev["revision_id"], prev["revision_id"]))
     for old in old_lines:
         new_line = db.execute(

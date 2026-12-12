@@ -192,7 +192,12 @@ without contingency and with it; `include_contingency` (saved with
 incomplete returns its gates and no full estimate. The staffing plan the rules
 produce is adjusted by hand with `set_staffing_adjustment`, returned to the
 rules with `clear_staffing_adjustments`, and read with
-`list_staffing_adjustments`. `get_revision` also carries `checks`: the thirteen
+`list_staffing_adjustments`. The timeline the rules calculate is adjusted by hand with
+`set_timeline_adjustment` (a phase in weeks, Build in sprints too; each figure is the
+phase's whole difference from the calculated timeline, and a reason is optional),
+returned to the calculated one with `clear_timeline_adjustments`, and read with
+`list_timeline_adjustments`; each change recalculates the staffing plan and every
+total on the adjusted timeline (PLAN.md §72). `get_revision` also carries `checks`: the thirteen
 checks of the full estimate, each OK or not with one sentence, as Results and
 the export's Summary show them.
 
@@ -229,6 +234,7 @@ A person is listed nineteen tools: what building, changing and reading an estima
 | The price | `calculate_revision`, `try_revision_settings` |
 | Reading it | `get_revision`, `explain_revision` |
 | What is shown, and the plan | `set_include_contingency`, `set_staffing_adjustment`, `clear_staffing_adjustments` |
+| The timeline | `set_timeline_adjustment`, `clear_timeline_adjustments` |
 | The Estimator page's own way in | `api_read`, `api_request` |
 
 Administration is done in the application and is not on the list for anyone. Every other tool described below is

@@ -7285,7 +7285,7 @@ No tool name, parameter, response field, route, role, engine, rule or schema cha
 description to 200 characters, three sentences and no directive wording.
 
 
-## 72. The timeline adjusted by hand: a phase's weeks and Build's sprints, with the plan and every total rebuilt (2026-12-11; proposed, awaiting the owner's approval; nothing built)
+## 72. The timeline adjusted by hand: a phase's weeks and Build's sprints, with the plan and every total rebuilt (2026-12-11; approved by the owner 2026-12-12; built, see 72.12)
 
 **The owner (review of 10 December 2026):** a timeline adjustment recomputes the estimate the same way a staffing
 adjustment does. Adding one sprint rebuilds the whole staffing plan, and staffed hours, revenue, cost, contingency and
@@ -7293,7 +7293,7 @@ margin are all recalculated. The page (the timeline bar of §A3 of the review's 
 `claude/artifact-timeline-psquote`) already calls `set_timeline_adjustment` and `clear_timeline_adjustments` and shows
 what the revision returns; this section is the back end and the connector behind it.
 
-Nothing below is built. The schema and the engine are not touched until this section is approved.
+Sections 72.1 to 72.11 are the proposal as it was approved; 72.12 records the approval and what was built.
 
 ### 72.1 What was read, and what is mirrored
 
@@ -7526,3 +7526,53 @@ adjustment, with its enabled and disabled states.
 4. **The engine takes the timeline adjustment as an optional input** (72.3) and `CLAUDE.md`'s rule is reworded
    (72.10). There is no way to rebuild the plan on adjusted phases outside the engine.
 5. **Migration `0030`** as in 72.2.
+
+### 72.12 The owner's approval (2026-12-12), and as built
+
+**The owner, on the five decisions of 72.11:**
+
+1. "is approved and the changes need to be adjustable efficiently without violating the rules of the estimation
+   process"
+2. "maintain the staffing hours that exist in the roles for every adjustment made"
+3. "approved"
+4. "approved, do not change the existing pipeline, just add an optional adjustment"
+5. "approved"
+
+"Overall, the goal is to enable an estimator to adjust the project timeline without violating the existing rules such
+that they can have a flexible timeline based on their evaluated project timeline. The adjustment is optional in the
+same way the role number of hours is adjustable."
+
+How each was applied:
+
+- **1 and 4.** The engine's existing path is not edited: `run(..., timeline=None)` reaches the new lines only when an
+  adjustment is given, and the rules of steps E to H are applied unchanged to the adjusted phases. Each change is one
+  call that recalculates in the same request.
+- **2.** Read as the answer to Decision 2: the hours an estimator set by hand in the roles are kept through every
+  timeline adjustment. A hand staffing adjustment stays on its row and week and is applied after the plan is rebuilt;
+  it is dropped (and listed in the answer) only when its row or its week is no longer in the plan at all. A test holds
+  it: `test_hand_staffing_hours_are_kept_on_their_weeks_through_a_timeline_adjustment`.
+- **3.** `full_estimate.phases[]` carries `calculated_weeks` on an adjusted timeline, and the bar's bracket reads it.
+- **5.** Migration `0030_timeline_adjustment.sql`, as in 72.2.
+
+As built, where it differs from or adds to 72.1 to 72.10:
+
+- **The reason is part of the input hash** (72.6 said it was not). A change of reason alone stores a new run so the
+  description carries it; with the reason outside the hash that run and the one before it had the same hash, and
+  which of the two a revision showed was left to the clock. The hash of a revision with no timeline adjustment is
+  unchanged.
+- **A further refusal, `TIMELINE_EMPTY` (422):** the adjustments together may not leave the project without a week.
+- **The connector tools answer with the revision payload**, as `set_staffing_adjustment` does (72.7 said "compactly":
+  that tool has no compact form). A third tool, `list_timeline_adjustments`, is in the catalogue for the route's GET
+  and is not listed. The listed tools are nineteen, with the pass-through's two: twenty-one.
+- **`NO_BUILD_TO_ADJUST`** cannot be reached through the routes today, because gate G4 refuses a scope with no build
+  hours first; the rule is kept in `timeline_adjustments.problem_of` for a rule set that changes the gates.
+- **The fact record:** each `phase:{key}` fact keeps the weeks the rules gave (its sentence stays true) and takes the
+  adjusted first and last week and, where adjusted, `adjusted_weeks`; `total_weeks` takes the adjusted total and
+  `calculated_total_weeks`. The summary of 72.8 is stored under `fact_record.adjustments.timeline`.
+- **What a longer Build does to the price, by the rules.** The rules staff a lane's scoped hours over the Build weeks
+  and size the shared roles on the hours the build team works in a week (§52.3). On the worked estimate (320 Developer
+  and 160 Consultant hours, Medium, Medium, Onshore) one more sprint takes the build team from 60 to 45 hours a week,
+  so the Project Manager, Business Analyst, Solution Architect and Offshore QA each fall a band: 2,320 staffed hours
+  for $527,625 on the calculated 19 weeks become 1,635 for $378,175 on 21. A week added to a phase other than Build
+  adds a week of every role that spans the project. Both are the rules applied to the adjusted phases, which is what
+  was approved; the first is stated here because it may not be what an estimator expects of a longer project.

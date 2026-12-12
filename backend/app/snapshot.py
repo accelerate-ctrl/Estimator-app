@@ -35,7 +35,7 @@ def line_rows(db, revision_id):
     ).fetchall()
 
 
-def input_snapshot(rev, lines, adjustments=None) -> dict:
+def input_snapshot(rev, lines, adjustments=None, timeline=None) -> dict:
     snapshot = {
         "rule_version": rev["rule_version"],
         "capability_release_id": rev["capability_release_id"],
@@ -59,7 +59,21 @@ def input_snapshot(rev, lines, adjustments=None) -> dict:
     if adjustments:
         snapshot["staffing_adjustments"] = [[a["row_key"], int(a["week_no"]), f"{a['hours']:.2f}"]
                                             for a in sorted(adjustments, key=lambda a: (a["row_key"], a["week_no"]))]
+    # the timeline adjustments (PLAN.md §72) shape the plan too: each adjusted phase's whole difference, in
+    # the order of the phases — again only when there are any, so every other revision keeps its hash.
+    # The reason is part of it: it decides no figure, but the run's description states it, so a run made before
+    # the reason changed is not the run that describes the revision as it stands.
+    if timeline:
+        snapshot["timeline_adjustments"] = [[t["phase"], int(t["delta_weeks"]), int(t["delta_sprints"]), t.get("reason") or ""] for t in timeline]
     return snapshot
+
+
+def timeline_rows(db, revision_id):
+    """The revision's timeline adjustments, for the snapshot, in the order of the phases."""
+    order = ("pre", "disc", "s0", "build", "uat", "train", "golive", "post")
+    rows = db.execute("SELECT phase_key AS phase, delta_weeks, delta_sprints, reason FROM estimate.timeline_adjustment WHERE revision_id = %s",
+                      (revision_id,)).fetchall()
+    return sorted(rows, key=lambda r: order.index(r["phase"]))
 
 
 def adjustment_rows(db, revision_id):

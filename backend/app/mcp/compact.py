@@ -113,7 +113,7 @@ def _checks(checks: list | None, numbers: dict) -> list:
 _ROW = ("row_key", "explain_topic", "staffing_role", "priced_as", "platform_scope", "row_type", "headcount", "hours", "bill_rate",
         "revenue", "cost_rate", "cost")
 _LANE = ("platform", "resource", "kind", "hours", "allocated", "variance", "weekly_load")
-_PHASE = ("key", "label", "weeks", "start_week", "end_week")
+_PHASE = ("key", "label", "weeks", "start_week", "end_week", "calculated_weeks")
 _ESTIMATE = ("run_id", "run_at", "rule_version", "rate_card_version", "stale", "settings", "derived", "explanations",
              "totals", "include_contingency", "sprints", "adjustments")
 
@@ -152,6 +152,7 @@ _REVISION = ("revision_id", "estimate_id", "revision_no", "status", "overall_com
              "new_logo", "delivery_location", "rule_version", "rate_card_version", "include_contingency",
              "calculation_stale", "settings_chosen", "full_estimate_withdrawn", "rules_outdated", "rate_card_outdated",
              "active_rule_version", "active_rate_card_version", "adjusted_without_reason", "staffing_adjustments",
+             "timeline_adjustments", "dropped_adjustments", "dropped_timeline_adjustments", "changed", "cleared",
              "hours_by_offering", "lines_refreshed_from_library", "submitted_at", "approved_by", "approved_at")
 
 
@@ -177,7 +178,8 @@ def revision(payload: dict) -> dict:
 
 
 _CALCULATION = ("run_id", "run_at", "rule_version", "rate_card_version", "input_hash", "status", "warnings",
-                "scope_hours", "hours_by_role", "hours_by_platform", "adjusted_without_reason", "dropped_adjustments")
+                "scope_hours", "hours_by_role", "hours_by_platform", "adjusted_without_reason", "dropped_adjustments",
+                "dropped_timeline_adjustments")
 
 
 def calculation(payload: dict) -> dict:

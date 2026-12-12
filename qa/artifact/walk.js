@@ -32,7 +32,8 @@ async function mcp(tool, args) {
 }
 (async () => {
   const b = await chromium.launch(); const [VW, VH] = String(process.env.ESTIMATOR_VIEW || '1440x900').split('x').map(Number);   // the width of the Claude panel the page is read in
-  const p = await b.newPage({ viewport: { width: VW, height: VH } });
+  // ESTIMATOR_SCHEME=dark walks it as a browser in dark mode does (the page forces a light scheme; this checks that it holds)
+  const p = await b.newPage({ viewport: { width: VW, height: VH }, colorScheme: process.env.ESTIMATOR_SCHEME === 'dark' ? 'dark' : 'light' });
   const errs = []; p.on('pageerror', e => errs.push('PAGEERR ' + String(e).slice(0, 200))); p.on('console', m => m.type() === 'error' && errs.push(m.text().slice(0, 200)));
   await p.exposeFunction('__mcp', mcp);
   const INIT = () => {
@@ -49,7 +50,10 @@ async function mcp(tool, args) {
         const bytes = new Uint8Array(await new Blob([f.content_base64.$file.data]).arrayBuffer()); let bin = ''; for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
         f.content_base64 = btoa(bin); window.__staged = (window.__staged || 0) + 1; }
       if (window.__STAGE === 'refuse' && (a?.files || []).some(f => f && typeof f.content_base64 === 'object')) { window.__stageRefused = (window.__stageRefused || 0) + 1; throw { code: 'blocked_by_policy', server: s, message: 'blocked' }; }   // a backend that does not offer the new tools
-      const r = await window.__mcp(t, a); if (r.error) throw r.error; return { payload: r.payload }; };
+      const r = await window.__mcp(t, a); if (r.error) throw r.error;
+      // the walk can hold a revision in a state the page must answer to (stale, a gate failing) without writing it to the database
+      if (window.__REV_STATE && t === 'get_revision' && r.payload && typeof r.payload === 'object') Object.assign(r.payload, window.__REV_STATE);
+      return { payload: r.payload }; };
     // a watch re-reads every 2 seconds here (30 in the Claude app), so the walk can see a change made elsewhere arrive
     const mcp = { callTool: call, invalidate: async () => {}, listTools: async () => ({ servers: [{ server: (window.__NAME || 'Estimator app'), authStatus: 'connected', tools: (window.__HIDE_LIST ? [] : (window.__LISTED || [])).map(name => ({ name, description: '' })) }, { server: 'Google Drive', authStatus: 'connected', tools: [{ name: 'search_files', description: 'Search files in Drive', annotations: { readOnlyHint: true } }] }], fileArgs: window.__STAGE !== 'inline' }), describeTool: async () => ({ description: 'Search files', inputSchema: { type: 'object', properties: { query: { type: 'string' } } } }),
       watchTool: (s, t, a, h) => { const once = () => call(s, t, a).then(r => h({ type: 'data', result: r }), e => h({ type: 'error', error: e })); once(); const id = setInterval(once, 2000); return () => clearInterval(id); } };
@@ -121,13 +125,80 @@ async function mcp(tool, args) {
     const headline = await p.getByTestId('fe-price').first().textContent().catch(() => null);
     await p.getByRole('button', { name: 'Export to Excel' }).first().click(); await p.waitForTimeout(4000);
     console.log('FLOW', JSON.stringify({ path: await p.evaluate(() => window.estimatorPath), headline, saved: await p.evaluate(() => window.__saved), notices: await p.locator('.error-notice').allTextContents() }));
+    // the timeline adjusted in its own bar (PLAN.md §72): one more sprint through the page's control, with a reason; the bar, the
+    // totals and the PS Quote preview must show what get_revision returns; Reset must return the calculated figures exactly
+    {
+      const rid = (await p.evaluate(() => window.estimatorPath)).split('/').pop();
+      const was = (await mcp('get_revision', { revision_id: rid })).payload;
+      const txt = async (id) => (await p.getByTestId(id).first().textContent().catch(() => null) || '').replace(/\s+/g, ' ').trim();
+      const how = await txt('timeline-how');
+      await p.getByTestId('phase-build').click();
+      await p.getByTestId('timeline-reason').fill('Walk: the client asked for a longer build');
+      const stepperEnabled = await p.getByTestId('timeline-more-sprints').isEnabled();
+      await p.getByTestId('timeline-more-sprints').click();
+      await p.getByTestId('timeline-adjusted-badge').waitFor({ timeout: 20000 }); await p.waitForTimeout(800);
+      const now = (await mcp('get_revision', { revision_id: rid })).payload, fe = now.full_estimate;
+      const shown = { weeks: await txt('timeline-total-weeks'), base: await txt('timeline-base-weeks'), build: await txt('phase-weeks-build'), sprints: await txt('phase-sprints'), price: await txt('fe-price') };
+      await p.screenshot({ path: OUT + '/t-adjusted.png', fullPage: true });
+      const calls0 = { ...calls };
+      const quoteEnabled = await p.getByTestId('ps-quote-open').isEnabled();
+      await p.getByTestId('ps-quote-open').click(); await p.getByTestId('ps-quote-view').waitFor({ timeout: 10000 });
+      const quote = { timeline: await txt('ps-quote-timeline'), totals: await txt('ps-quote-totals'), banner: await txt('ps-quote-banner'), rows: await p.locator('[data-testid^="ps-quote-row-"]').count() };
+      await p.screenshot({ path: OUT + '/t-psquote.png', fullPage: true });
+      // what was called while the view was open: only the page's standing re-reads (a watch) may appear, never a write
+      const quoteCalls = Object.keys(calls).filter(k => calls[k] !== (calls0[k] || 0));
+      await p.getByTestId('ps-quote-back').click(); await p.getByTestId('timeline-adjust').waitFor({ timeout: 10000 });
+      await p.getByTestId('timeline-reset').click();
+      await p.waitForFunction(() => !document.querySelector('[data-testid="timeline-adjusted-badge"]'), null, { timeout: 20000 }); await p.waitForTimeout(800);
+      const back = (await mcp('get_revision', { revision_id: rid })).payload;
+      const said = (now.full_estimate.description.find(e => e.key === 'timeline_adjusted') || {});
+      console.log('TIMELINE', JSON.stringify({
+        howTo: /click a phase in the bar below/.test(how), stepperEnabled,
+        weeksWas: was.full_estimate.derived.total_weeks, weeksNow: fe.derived.total_weeks, sprintsNow: fe.derived.sprints,
+        barShowsReturnedWeeks: shown.weeks.startsWith(fe.derived.total_weeks + ' weeks') && shown.base.includes(String(was.full_estimate.derived.total_weeks)),
+        buildShown: shown.build, sprintsShown: shown.sprints,
+        totalsMoved: ['staffed_hours', 'revenue', 'revenue_with_contingency', 'margin'].every(k => fe.totals[k] !== was.full_estimate.totals[k]),
+        priceShownIsReturned: shown.price.replace(/[^0-9]/g, '').startsWith(String(Math.round(now.include_contingency ? fe.totals.revenue_with_contingency : fe.totals.revenue))),
+        onRecord: now.timeline_adjustments.map(a => a.phase + ' ' + a.delta_weeks + '/' + a.delta_sprints + ' ' + a.reason),
+        reasonInHowItWasProduced: JSON.stringify(said.working || []).includes('the client asked for a longer build'),
+        psQuote: { enabled: quoteEnabled, banner: /not live yet/.test(quote.banner), showsAdjustedWeeks: quote.timeline.includes(String(fe.derived.total_weeks)), rows: quote.rows === fe.rows.length, callsMadeByTheView: quoteCalls },
+        resetReturnsTheCalculatedFigures: JSON.stringify(back.full_estimate.totals) === JSON.stringify(was.full_estimate.totals) && back.timeline_adjustments.length === 0,
+        notices: await p.locator('.error-notice').allTextContents() }));
+      // the PS Quote button: enabled on a fresh revision; disabled, with the reason said, on a stale one and on one with a gate failing
+      const quoteButton = async (state, says) => {
+        await p.evaluate((s) => { window.__REV_STATE = s; }, state);
+        await p.waitForFunction(([want, says]) => document.querySelector('[data-testid="ps-quote-open"]')?.disabled === want && (!says || (document.querySelector('[data-testid="ps-quote-why"]')?.textContent || '').includes(says)), [!!state, says || ''], { timeout: 15000 }).catch(() => {});
+        return { enabled: await p.getByTestId('ps-quote-open').isEnabled(), why: state ? await txt('ps-quote-why') : null, title: await p.locator('.zq-btnwrap').first().getAttribute('title') };
+      };
+      const stale = await quoteButton({ calculation_stale: true }, 'Recalculate'), gate = await quoteButton({ calculation_stale: false, gates_failing: ['G4'] }, 'G4'), fresh = await quoteButton(null);
+      console.log('PS QUOTE BUTTON', JSON.stringify({ stale, gate, fresh,
+        ok: !stale.enabled && /Recalculate first/.test(stale.why) && stale.title === stale.why && !gate.enabled && /a check to complete first \(G4\)/.test(gate.why) && fresh.enabled }));
+      // a change the rules refuse is said on the page and changes nothing: Build cannot go below one sprint
+      await p.getByTestId('phase-build').click();
+      const lessEnabled = await p.getByTestId('timeline-less-sprints').isEnabled();
+      if (lessEnabled) { await p.getByTestId('timeline-less-sprints').click(); await p.waitForTimeout(2500); }
+      const after = (await mcp('get_revision', { revision_id: rid })).payload;
+      console.log('TIMELINE LIMIT', JSON.stringify({ lessSprintsEnabled: lessEnabled, status: await txt('timeline-status'), stillCalculated: after.timeline_adjustments.length === 0 && JSON.stringify(after.full_estimate.totals) === JSON.stringify(was.full_estimate.totals) }));
+      // no reason is asked for: one more week on UAT with the reason left empty is accepted, then taken back
+      await p.getByTestId('phase-uat').click(); await p.getByTestId('timeline-more-uat').click();
+      await p.getByTestId('timeline-adjusted-badge').waitFor({ timeout: 20000 }); await p.waitForTimeout(800);
+      const noReason = (await mcp('get_revision', { revision_id: rid })).payload;
+      await p.getByTestId('timeline-reset').click();
+      await p.waitForFunction(() => !document.querySelector('[data-testid="timeline-adjusted-badge"]'), null, { timeout: 20000 }); await p.waitForTimeout(800);
+      console.log('TIMELINE NO REASON', JSON.stringify({ onRecord: noReason.timeline_adjustments.map(a => a.phase + ' ' + a.delta_weeks + '/' + a.delta_sprints + ' [' + (a.reason ?? '') + ']'), weeks: noReason.full_estimate.derived.total_weeks }));
+    }
     // refine freely: the page's own engine must start from the governed figures, then diverge and be saved to the database
     const governed = await mcp('get_revision', { revision_id: (await p.evaluate(() => window.estimatorPath)).split('/').pop() });
     const gov = governed.payload.full_estimate.totals;
     await p.getByRole('button', { name: 'Refine freely' }).click(); await p.waitForSelector('.rf-layer .headline', { timeout: 15000 });
     const startHeadline = await p.locator('.rf-layer .headline').textContent();
     await p.screenshot({ path: OUT + '/e-refine.png' });
-    const pc = p.getByLabel('Principal Consultant bill rate'); await pc.fill('300'); await pc.blur(); await p.waitForTimeout(600);
+    // the review of 10 December 2026 (A1, A2): scope lines last, and the Rates and Rules sections no longer drawn; a rate is
+    // still changed through Claude's refine_change below, and is still stored with the refinement
+    const sections = await p.evaluate(() => { const order = ['rf-deal', 'rf-scope-lines'].map(id => document.querySelector('.rf-layer [data-testid="' + id + '"]')); const all = [...document.querySelectorAll('.rf-layer .fe-section')];
+      return { dealBeforeScopeLines: !!order[0] && !!order[1] && !!(order[0].compareDocumentPosition(order[1]) & Node.DOCUMENT_POSITION_FOLLOWING), scopeLinesLast: !!order[1] && all[all.length - 1].contains(order[1]),
+        ratesDrawn: !!document.querySelector('.rf-layer [aria-label="Principal Consultant bill rate"]') || !!document.querySelector('.rf-layer [data-testid="rf-rates"]'), rulesDrawn: !!document.querySelector('.rf-layer [data-testid="rf-rules"]'), intro: /Change anything: hours, roles, the deal and the staffing plan\./.test(document.querySelector('.rf-layer').innerText) }; });
+    console.log('REFINE PAGE', JSON.stringify(sections));
     const cell = p.locator('.rf-layer').getByLabel('Project Manager, week 1', { exact: true }); await cell.fill('30'); await cell.blur(); await p.waitForTimeout(2200);
     const afterHeadline = await p.locator('.rf-layer .headline').textContent();
     const saveChip = await p.locator('.rf-layer .workbar .client').textContent();
@@ -138,6 +209,7 @@ async function mcp(tool, args) {
       log.me = (await t.estimator_api.execute({ method: 'GET', path: '/api/me' })).email;
       log.analytics = Object.keys(await t.estimator_api.execute({ method: 'GET', path: '/api/analytics/overview' })).slice(0, 4).join(',');
       log.rename = (await t.estimator_api.execute({ method: 'PATCH', path: '/api/estimates/' + seen.estimate_id, body: { client_name: 'Set by Claude' } }).then(() => 'ok', e => 'ERR ' + e.message));
+      log.rate = JSON.stringify(await t.refine_change.execute({ ops: [{ op: 'set_rate', role: 'Principal Consultant', bill: 300 }] }).then(() => 'ok', e => 'ERR ' + e.message));
       log.rule = JSON.stringify(await t.refine_change.execute({ ops: [{ op: 'set_rule', path: 'contingencyPct.Medium', value: 0.15 }, { op: 'set_deal', include_contingency: true }, { op: 'note', text: 'Contingency raised by Claude' }] }));
       log.bad = await t.refine_change.execute({ ops: [{ op: 'set_rule', path: 'builderLadder', value: 'nonsense' }] }).then(() => 'accepted', e => 'refused: ' + e.message.slice(0, 60));
       opts.onText({ text: '**Done.** Contingency is now 15%.', delta: '' }); return { text: '**Done.** Contingency is now 15%.' }; }; });

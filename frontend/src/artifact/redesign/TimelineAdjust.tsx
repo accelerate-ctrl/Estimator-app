@@ -13,7 +13,7 @@ import { connectorCall, connectorHas } from "../../api";
  * not a step; 0 returns the phase to the calculated one. The reason is optional and is sent only when given.
  *
  * What the panel reads from the revision, where present:
- *   full_estimate.phases[] {key, label, weeks}, full_estimate.sprints[], full_estimate.derived.total_weeks
+ *   full_estimate.phases[] {key, label, weeks, calculated_weeks?}, full_estimate.sprints[], full_estimate.derived.total_weeks
  *   revision.timeline_adjustments[] {phase, delta_weeks, delta_sprints?, reason}
  *   full_estimate.adjustments.timeline {base_total_weeks, total_weeks}        (base against adjusted) */
 
@@ -99,7 +99,9 @@ export default function TimelineBar({ revision, editable, onChanged, onError }:
       <div className="timeline" data-testid="phase-strip">
         <div className="tl-bar" role="group" aria-label="Timeline: click a phase to adjust its weeks">
           {segs.map((p: any) => {
-            const d = weeksDelta(p.key);
+            // the difference shown is the returned phase's own: its weeks against the weeks the rules gave it (PLAN.md §72.9),
+            // so a Build lengthened by a sprint shows its weeks too; the difference on record where the phase carries none
+            const d = p.calculated_weeks != null ? Number(p.weeks) - Number(p.calculated_weeks) : weeksDelta(p.key);
             return (
               <button key={p.key} type="button" className={`tl-seg zt-seg ph-${p.key}${open === p.key ? " on" : ""}${d ? " adj" : ""}`} style={{ flex: `${p.weeks} 1 0` }}
                       aria-expanded={open === p.key} aria-label={`${p.label}, ${wk(p.weeks)}${p.key === "build" && tl.sprintCount ? `, ${tl.sprintCount} ${tl.sprintCount === 1 ? "sprint" : "sprints"}` : ""}. Adjust`}

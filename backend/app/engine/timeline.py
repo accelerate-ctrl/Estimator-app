@@ -155,3 +155,35 @@ def phases_of(sprints: int, deal: dict, params: dict) -> list[Phase]:
         phases.append(Phase(k, PHASE_LABELS[k], seq, w, start if w else None, end if w else None, start, end))
         start = end + 1                                                                              # C(n+1) = Dn + 1
     return phases
+
+
+def sprints_in(build_weeks: int, params: dict) -> int:
+    """The number of sprints a Build of `build_weeks` is cut into, the last one shorter when the weeks
+    are not a whole number of sprints (PLAN.md §72.3): ceil(weeks / P2)."""
+    return ceil(Decimal(build_weeks) / Decimal(whole(params["time"]["sprintLengthWeeks"]))) if build_weeks > 0 else 0
+
+
+def adjust(phases: list[Phase], timeline: dict, params: dict) -> list[Phase]:
+    """The calculated phases with a timeline adjustment laid over them (PLAN.md §72.3). `timeline` is
+    {phase key: {"delta_weeks": n, "delta_sprints": n}}: each figure is the phase's whole difference
+    from the calculated timeline, `delta_sprints` (Build only) counted in sprints of P2 weeks. Only an
+    adjusted phase changes length; every phase's first and last week are worked out again end to end
+    by the arithmetic of `phases_of` (Dn = Cn + Bn − 1; C(n+1) = Dn + 1). No rule is read but P2.
+    A difference that takes a phase below zero weeks is an error: the caller refuses it first."""
+    sprint_len = whole(params["time"]["sprintLengthWeeks"])
+    unknown = [k for k in timeline if k not in PHASE_KEYS]
+    if unknown:
+        raise ValueError(f"unknown phase in a timeline adjustment: {', '.join(sorted(unknown))}")
+    out, start = [], 1
+    for p in phases:
+        change = timeline.get(p.key) or {}
+        by_sprints = whole(change.get("delta_sprints") or 0)
+        if by_sprints and p.key != "build":
+            raise ValueError(f"sprints can be adjusted on Build only, not on {p.key}")
+        w = p.weeks + whole(change.get("delta_weeks") or 0) + by_sprints * sprint_len
+        if w < 0:
+            raise ValueError(f"a timeline adjustment takes {p.key} below zero weeks")
+        end = start + w - 1
+        out.append(Phase(p.key, p.label, p.seq, w, start if w else None, end if w else None, start, end))
+        start = end + 1
+    return out
