@@ -11,7 +11,7 @@ from uuid import UUID
 
 from ..factor import is_fixed_with_quantity
 from ..identity import User
-from . import describe, not_counted
+from . import describe, not_counted, timeline_adjustments
 
 MARGIN_VIEW = ("ADMIN", "MARGIN_VIEWER")
 BASIS_POINT = Decimal("0.0001")
@@ -49,13 +49,15 @@ def _pct(x) -> str:
     return f"{Decimal(str(x)) * 100:.0f} %" if (Decimal(str(x)) * 100) == (Decimal(str(x)) * 100).to_integral_value() else f"{Decimal(str(x)) * 100:.2f} %"
 
 
-def explanations(derived: dict, totals: dict, settings: dict, params: dict | None) -> dict:
+def explanations(derived: dict, totals: dict, settings: dict, params: dict | None, timeline: dict | None = None) -> dict:
     """Document 12 §1 principle 2: every derived value explained in one line that names its
     parameter, e.g. "Size Medium: 480 build hours, between 400 (P17) and 1,200 (P18)". Empty when
     the run's rule set is a version 1 row without parameters."""
     if not params:
         return {}
     size, tier, builders, sprints = derived["size"], derived["role_tier"], derived["builders"], derived["sprints"]
+    if timeline:                # on an adjusted timeline the builders' line states the sprints the rules gave (PLAN.md §72)
+        sprints = timeline["base_sprints"]
     build = _num(totals["build_hours"])
     small, medium = params["size"]["smallBelowHours"], params["size"]["mediumUpToHours"]
     if size == "Small":
@@ -80,6 +82,9 @@ def explanations(derived: dict, totals: dict, settings: dict, params: dict | Non
     pid = {"Low": "P19", "Medium": "P20", "High": "P21"}.get(risk, "P19–P21")
     contingency_line = f"Contingency {_pct(params['contingencyPct'][risk])} for {risk} risk ({pid})" if risk in params["contingencyPct"] else ""
     weeks_line = f"{derived['total_weeks']} weeks: the eight phases end to end, Build {derived['build_weeks']} weeks ({sprints} sprints × P2)"
+    if timeline:
+        weeks_line = (f"{derived['total_weeks']} weeks: the eight phases end to end, adjusted by hand from the {timeline['base_total_weeks']} "
+                      f"the rules calculate; Build {derived['build_weeks']} weeks")
     return {"size": size_line, "role_tier": tier_line, "builders": builders_line, "contingency": contingency_line, "total_weeks": weeks_line}
 
 
@@ -149,6 +154,7 @@ def check_list(fe: dict, lines: list[dict], *, adjusted_without_reason: int, ver
         {"code": "TOTALS", "ok": reconciled, "text": "Line totals equal the estimate totals." if reconciled else "Line totals do not equal the estimate totals."},
         {"code": "VERSIONS", "ok": versions_current,
          "text": "Calculated on the active rule set and rate card." if versions_current else "Calculated on a rule set or rate card that is no longer in force."},
+        one("TIMELINE_ADJUSTED", "The timeline is as the rules calculated it."),
         one("STAFFING_ADJUSTED", "The staffing plan is as the rules produced it."),
     ]
     # a role staffed from scoped hours whose weekly figure, rounded to its values, leaves some of them unstaffed
@@ -241,7 +247,7 @@ def from_engine(result, *, rule_version, rate_card_version, settings: dict, run_
         "derived": {"size": result.derived["size"], "role_tier": result.derived["role_tier"], "builders": result.derived["builders"],
                     "sprints": result.derived["sprints"], "build_weeks": result.derived["build_weeks"],
                     "total_weeks": result.derived["total_weeks"], "largest_lane_hours": result.derived["largest_lane_hours"]},
-        "phases": phases,
+        "phases": timeline_adjustments.with_calculated(phases, adjustments),
         "sprints": sprints_of(phases, params),
         "rows": rows,
         "lanes": lanes_of(result),
@@ -257,7 +263,7 @@ def from_engine(result, *, rule_version, rate_card_version, settings: dict, run_
                    "revenue_with_contingency": t["revenue_with_contingency"], "cost": t["cost"],
                    "margin": q4(t["margin"]), "margin_before_contingency": q4(t["margin_before_contingency"])},
         "checks": checks if checks is not None else [{"code": c.code, "text": c.text, "lines": [str(i) for i in c.lines]} for c in result.checks],
-        "explanations": explanations(result.derived, t, settings, params),
+        "explanations": explanations(result.derived, t, settings, params, (adjustments or {}).get("timeline")),
     })
 
 
@@ -304,13 +310,15 @@ def from_run(db, run: dict, *, stale: bool, include_contingency: bool = False) -
         "run_id": run["run_id"], "rule_version": run["rule_version"], "rate_card_version": run["rate_card_version"], "stale": stale,
         "triggered_by": run.get("triggered_by"), "run_at": run.get("run_at"),
         "settings": settings, "derived": derived,
-        "phases": phases, "sprints": sprints_of(phases, params_row["params"] if params_row else None),
+        "phases": timeline_adjustments.with_calculated(phases, (fact_record or {}).get("adjustments")),
+        "sprints": sprints_of(phases, params_row["params"] if params_row else None),
         "rows": rows, "lines": lines, "totals": totals, "checks": checks,
         # migration 0026: NULL on a run stored before it
         "lanes": c.get("lanes") or [], "fact_record": fact_record,
         "adjustments": (fact_record or {}).get("adjustments"),
         "include_contingency": bool(include_contingency),
-        "explanations": explanations(derived, totals, settings, params_row["params"] if params_row else None),
+        "explanations": explanations(derived, totals, settings, params_row["params"] if params_row else None,
+                                     ((fact_record or {}).get("adjustments") or {}).get("timeline")),
     })
 
 

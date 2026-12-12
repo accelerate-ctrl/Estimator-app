@@ -311,6 +311,25 @@ CATALOGUE: tuple[Tool, ...] = (
          {"revision_id": _STR, "row_key": {"type": "string"}, "week_no": {"type": "integer", "minimum": 1},
           "from_week": {"type": "integer", "minimum": 1}, "to_week": {"type": "integer", "minimum": 1}},
          ("revision_id",), writes=True),
+    Tool("list_timeline_adjustments",
+         "The eight phases of a revision's timeline with the weeks the rules calculate, the weeks now and the fewest each can be "
+         "adjusted to, and the timeline adjustments on record.",
+         "GET", "/api/revisions/{revision_id}/timeline-adjustments", {"revision_id": _STR}, ("revision_id",)),
+    Tool("set_timeline_adjustment",
+         "Lengthen or shorten a phase of a revision's timeline, in weeks, or Build in sprints. Each figure is the whole "
+         "difference from the calculated timeline. The staffing plan and totals are recalculated.",
+         "PUT", "/api/revisions/{revision_id}/timeline-adjustments",
+         {"revision_id": _STR,
+          "phase": {"type": "string", "enum": ["pre", "disc", "s0", "build", "uat", "train", "golive", "post"],
+                    "description": "pre Pre-Kick Off, disc Discovery & Refinement, s0 Sprint 0, build Build, uat UAT, train Training & Prep, "
+                                   "golive Go Live, post Post Go-Live."},
+          "delta_weeks": {"type": "integer", "description": "Weeks more (+) or fewer (−) than the calculated phase; 0 returns it. Left out, it stays as it is."},
+          "delta_sprints": {"type": "integer", "description": "Build only: sprints more (+) or fewer (−) than calculated; 0 returns it. Left out, it stays as it is."},
+          "reason": {"type": "string", "description": "Optional. Why the phase was adjusted."}},
+         ("revision_id", "phase"), writes=True),
+    Tool("clear_timeline_adjustments",
+         "Return a revision's timeline to the calculated one. The staffing plan and totals are recalculated.",
+         "DELETE", "/api/revisions/{revision_id}/timeline-adjustments", {"revision_id": _STR}, ("revision_id",), writes=True),
     Tool("try_revision_settings",
          "The estimate a revision would give with other deal settings, beside the current one. Nothing is saved.",
          "POST", "/api/revisions/{revision_id}/try",
@@ -761,6 +780,7 @@ LISTED = (
     "list_estimates", "get_estimate", "create_estimate", "create_revision",          # estimates and their revisions
     "get_revision", "edit_lines", "calculate_revision", "try_revision_settings", "explain_revision",
     "set_include_contingency", "set_staffing_adjustment", "clear_staffing_adjustments",
+    "set_timeline_adjustment", "clear_timeline_adjustments",                         # the timeline adjusted by hand (PLAN.md §72)
 )
 assert set(LISTED) <= set(BY_NAME), sorted(set(LISTED) - set(BY_NAME))
 

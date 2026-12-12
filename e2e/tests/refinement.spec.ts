@@ -212,8 +212,8 @@ test("REF-UI-04: the description, the checks and the build lanes are there; the 
 
   // every check is listed, OK or Check, with a sentence
   const checks = page.getByTestId("fe-checks");
-  await expect(checks.locator("li")).toHaveCount(14);           // 14 since INCOMPLETE_LINES (PLAN.md §53.9 answer 16)
-  for (const code of ["UNMAPPED_ROLE", "LANE_SHORTFALL", "SCOPED_TRUNCATED", "SCOPED_NOT_STAFFED", "RATIO_CAPPED", "NO_REASON", "FIXED_WITH_QUANTITY", "MISSING_RATE", "MULESOFT_CONSULTANT", "SIZE", "TOTALS", "VERSIONS", "STAFFING_ADJUSTED"]) {
+  await expect(checks.locator("li")).toHaveCount(15);           // 15 since TIMELINE_ADJUSTED (PLAN.md §72); 14 since INCOMPLETE_LINES (§53.9 answer 16)
+  for (const code of ["UNMAPPED_ROLE", "LANE_SHORTFALL", "SCOPED_TRUNCATED", "SCOPED_NOT_STAFFED", "RATIO_CAPPED", "NO_REASON", "FIXED_WITH_QUANTITY", "MISSING_RATE", "MULESOFT_CONSULTANT", "SIZE", "TOTALS", "VERSIONS", "TIMELINE_ADJUSTED", "STAFFING_ADJUSTED"]) {
     await expect(page.getByTestId(`fe-check-${code}`)).toHaveAttribute("data-ok", "yes");
     await expect(page.getByTestId(`fe-check-${code}`).locator(".okbadge")).toHaveText("OK");
   }

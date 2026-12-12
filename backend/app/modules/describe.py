@@ -412,8 +412,13 @@ def _builders(run) -> dict:
         arithmetic = f"{_n(largest)} ÷ ({_n(builders)} × {_n(per_sprint)}), rounded up, is {_count(by_hours, 'sprint')}."
         value = f"{_count(builders, 'builder')}, {_count(sprints, 'sprint')}"
     if rung != "none" and f.has("phases", "build"):
-        sentences.append(f"So {f.phase('build', 'label')} runs for {_weeks(f.phase('build', 'weeks'))}: the time in which the lanes "
-                         f"are staffed for their scoped hours.")
+        build = ("derived", "phase:build")
+        if f.has("fact_record", *build, "inputs", "adjusted_weeks"):
+            sentences.append(f"So the rules give {f.phase('build', 'label')} {_weeks(f.inp(*build, 'weeks'))}; it was adjusted by hand to "
+                             f"{_weeks(f.inp(*build, 'adjusted_weeks'))}, the time in which the lanes are staffed for their scoped hours.")
+        else:
+            sentences.append(f"So {f.phase('build', 'label')} runs for {_weeks(f.phase('build', 'weeks'))}: the time in which the lanes "
+                             f"are staffed for their scoped hours.")
     return _entry(f, GROUP_TIMELINE, "builders", "Builders and sprints", value, sentences, [
         (INPUTS, inputs),
         (RULE, "The smallest team that finishes the largest lane within the sprints the rule set allows it is used, and each team has a "
@@ -426,6 +431,21 @@ def _builders(run) -> dict:
 def _phase_facts(f: _Facts, key):
     d = ("derived", f"phase:{key}")
     return d, f.phase(key, "label"), f.inp(*d, "weeks"), f.branch(*d)
+
+
+def _adjusted_to(f: _Facts, d):
+    """The weeks a phase was adjusted to by hand (PLAN.md §72), or None when it has the weeks the rules gave it."""
+    return f.inp(*d, "adjusted_weeks") if f.has("fact_record", *d, "inputs", "adjusted_weeks") else None
+
+
+def _in_effect(f: _Facts, d, weeks):
+    adjusted = _adjusted_to(f, d)
+    return weeks if adjusted is None else adjusted
+
+
+def _by_hand(f: _Facts, d, label) -> str | None:
+    adjusted = _adjusted_to(f, d)
+    return None if adjusted is None else f"{label} was then adjusted by hand to {_weeks(adjusted)}."
 
 
 def _early_phases(run) -> dict:
@@ -442,12 +462,13 @@ def _early_phases(run) -> dict:
         else f"{disc_label} is at its minimum of {_weeks(disc_weeks)}.",
         f"{s0_label} is {_weeks(s0_weeks)} because there are more than {_count(threshold, 'sprint')}." if s0_branch == "large"
         else f"{s0_label} is at its standard {_weeks(s0_weeks)}.",
+        _by_hand(f, pre, pre_label), _by_hand(f, disc, disc_label), _by_hand(f, s0, s0_label),
     ]
     if _spans(run, "pre", "s0", "build"):
         sentences.append(f"Together they take weeks {_n(f.phase('pre', 'start_week'))} to {_n(f.phase('s0', 'end_week'))}, "
                          f"before {f.phase('build', 'label')} starts in week {_n(f.phase('build', 'start_week'))}.")
     return _entry(f, GROUP_TIMELINE, "phases_early", ", ".join([pre_label, disc_label, s0_label]),
-                  f"{_n(pre_weeks)}, {_n(disc_weeks)} and {_n(s0_weeks)} weeks", sentences, [
+                  f"{_n(_in_effect(f, pre, pre_weeks))}, {_n(_in_effect(f, disc, disc_weeks))} and {_n(_in_effect(f, s0, s0_weeks))} weeks", sentences, [
         (INPUTS, f"{_count(f.inp(*disc, 'sprints'), 'sprint')}."),
         (RULE, f"{pre_label} has its own length for a new logo at High complexity. {disc_label} is the larger of {_weeks(minimum)} and "
                f"half the sprint count, rounded down. {s0_label} has its own length above {_count(threshold, 'sprint')}."),
@@ -464,12 +485,15 @@ def _build_phase(run) -> dict:
         sentences = [f"There is nothing to build, so {label} takes no weeks.",
                      "No lane is staffed in it, and the shared roles have no build load to follow."]
     else:
+        adjusted = _adjusted_to(f, d)
         sentences = [f"It starts from the {_count(f.inp(*d, 'sprints'), 'sprint')} the builders need for the largest lane.",
                      f"{label} runs for {_weeks(weeks)} in sprints of {_weeks(sprint_weeks)}, "
-                     f"from week {_n(f.inp(*d, 'start_week'))} to week {_n(f.inp(*d, 'end_week'))}.",
+                     f"from week {_n(f.inp(*d, 'start_week'))} to week {_n(f.inp(*d, 'end_week'))}." if adjusted is None else
+                     f"By the rules {label} runs for {_weeks(weeks)} in sprints of {_weeks(sprint_weeks)}. It was then adjusted by hand to "
+                     f"{_weeks(adjusted)}, from week {_n(f.inp(*d, 'start_week'))} to week {_n(f.inp(*d, 'end_week'))}.",
                      "The build lanes are staffed for their scoped hours in these weeks, and the shared roles are sized on what the build team works in one of them."]
         arithmetic = f"{_n(f.inp(*d, 'sprints'))} × {_n(sprint_weeks)} = {_weeks(weeks)}."
-    return _entry(f, GROUP_TIMELINE, "phase:build", label, _weeks(weeks), sentences, [
+    return _entry(f, GROUP_TIMELINE, "phase:build", label, _weeks(_in_effect(f, d, weeks)), sentences, [
         (RULE, f"{label} lasts the number of sprints times the length of a sprint."),
         (ARITHMETIC, arithmetic),
         (CHANGE, "More or fewer sprints."),
@@ -497,9 +521,11 @@ def _late_phases(run) -> dict:
         second = (f"{train_label} is {_weeks(train_weeks)} because the build is between the short and the long: over {_n(small_max)} "
                   f"sprints and up to {_n(f.par(*train, 'phases.trainingLargeMinSprints'))}.")
     third = None
+    second = " ".join(x for x in (second, _by_hand(f, uat, uat_label), _by_hand(f, train, train_label)) if x)
     if _spans(run, "uat", "train"):
         third = f"They follow the build, from week {_n(f.phase('uat', 'start_week'))} to week {_n(f.phase('train', 'end_week'))}."
-    return _entry(f, GROUP_TIMELINE, "phases_late", f"{uat_label} and {train_label}", f"{_n(uat_weeks)} and {_n(train_weeks)} weeks",
+    return _entry(f, GROUP_TIMELINE, "phases_late", f"{uat_label} and {train_label}",
+                  f"{_n(_in_effect(f, uat, uat_weeks))} and {_n(_in_effect(f, train, train_weeks))} weeks",
                   [first, second, third], [
         (INPUTS, f"{disc_label} {_weeks(discovery)}; {_count(f.inp(*train, 'sprints'), 'sprint')}."),
         (RULE, f"{uat_label} matches {disc_label}, with extra time at High complexity. {train_label} is set by the number of sprints."),
@@ -509,10 +535,12 @@ def _late_phases(run) -> dict:
 
 def _closing_phases(run) -> dict:
     f = _Facts(run)
-    _g, go_label, go_weeks, _gb = _phase_facts(f, "golive")
-    _p, post_label, post_weeks, _pb = _phase_facts(f, "post")
-    return _entry(f, GROUP_TIMELINE, "phases_close", f"{go_label} and {post_label}", f"{_n(go_weeks)} and {_n(post_weeks)} weeks",
+    g, go_label, go_weeks, _gb = _phase_facts(f, "golive")
+    p, post_label, post_weeks, _pb = _phase_facts(f, "post")
+    return _entry(f, GROUP_TIMELINE, "phases_close", f"{go_label} and {post_label}",
+                  f"{_n(_in_effect(f, g, go_weeks))} and {_n(_in_effect(f, p, post_weeks))} weeks",
                   [f"Both are fixed lengths in the rule set: {go_label} is {_weeks(go_weeks)} and {post_label} is {_weeks(post_weeks)}.",
+                   _by_hand(f, g, go_label), _by_hand(f, p, post_label),
                    f"They close the project, from week {_n(f.phase('golive', 'start_week'))} to week {_n(f.phase('post', 'end_week'))}, "
                    f"whatever the scope." if _spans(run, "golive", "post") else None], [
         (RULE, "Fixed lengths, whatever the scope."),
@@ -527,11 +555,50 @@ def _total_weeks(run) -> dict:
     parts = [f.inp(*d, f"{k}_weeks") for k in PHASE_KEYS]
     return _entry(f, GROUP_TIMELINE, "total_weeks", "Total length", _weeks(total),
                   ["The phases run one after another with no overlap, so the project length is their sum.",
+                   f"The rules calculate {_weeks(f.inp(*d, 'calculated_total_weeks'))}; the timeline was then adjusted by hand."
+                   if f.has("fact_record", *d, "inputs", "calculated_total_weeks") else None,
                    f"The project runs from week {_n(f.phase('pre', 'start_week'))} to week {_n(total)}, and every role that spans the "
                    f"project is staffed across all of those weeks." if _dec(total) > 0 and _spans(run, "pre") else None], [
         (RULE, "The length of the project is the sum of its phases."),
         (ARITHMETIC, f"{' + '.join(_n(p) for p in parts)} = {_weeks(total)}."),
     ], covers=["total_weeks"])
+
+
+def _timeline_adjusted(run) -> dict | None:
+    """The timeline adjusted by hand (PLAN.md §72): each adjusted phase with the weeks the rules gave it and the weeks
+    it has now, the reason as entered, the project's length before and after, and the estimate on the calculated
+    timeline. None when the timeline is the calculated one."""
+    f = _Facts(run)
+    base = ("fact_record", "adjustments", "timeline")
+    if not f.has(*base, "phases"):
+        return None
+    sentences, reasons = [], []
+    for i in range(f.get(*base, "phases", "#")):
+        at = (*base, "phases", i)
+        label, was, to = f.get(*at, "label"), f.get(*at, "calculated_weeks"), f.get(*at, "weeks")
+        moved = _dec(to) - _dec(was)
+        if moved == 0:
+            continue
+        text = f"{label} was {'lengthened' if moved > 0 else 'shortened'} by {_weeks(abs(moved))}, from {_n(was)} to {_n(to)}"
+        if f.has(*at, "delta_sprints") and _dec(f.get(*at, "delta_sprints")) != 0:
+            by = _dec(f.get(*at, "delta_sprints"))
+            text += f" ({_count(abs(by), 'sprint')} {'more' if by > 0 else 'fewer'})"
+        sentences.append(text + ".")
+        if f.has(*at, "reason"):
+            reasons.append(f"{label}: {f.get(*at, 'reason')}")
+    total_was, total_to = f.get(*base, "base_total_weeks"), f.get(*base, "total_weeks")
+    sentences.append(f"The project runs for {_weeks(total_to)} in place of the {_n(total_was)} the rules calculate.")
+    sentences.append("The staffing plan is built on the adjusted phases by the same rules, so every role's weeks and hours, and the price, follow.")
+    if f.has(*base, "rule_totals", "revenue") and f.has("totals", "revenue"):
+        sentences.append(f"On the calculated timeline the rules staff {_hours(f.get(*base, 'rule_totals', 'staffed_hours'))} for "
+                         f"{_money(f.get(*base, 'rule_totals', 'revenue'))}; on this one, {_hours(f.get('totals', 'staffed_hours'))} for "
+                         f"{_money(f.get('totals', 'revenue'))}.")
+    return _entry(f, GROUP_TIMELINE, "timeline_adjusted", "Timeline adjusted by hand", f"{_weeks(total_to)} in place of {_n(total_was)}",
+                  sentences, [
+        (RULE, "The estimator may lengthen or shorten any phase. The rules are not changed: they are applied to the adjusted phases."),
+        ("Reason", " ".join(f"{r}." if not r.endswith(".") else r for r in reasons) or None),
+        (CHANGE, "Returning the timeline to the calculated one."),
+    ], covers=["timeline_adjusted"])
 
 
 # ---------------- roles ----------------
@@ -961,7 +1028,7 @@ def entries(fact_record, phases, rows, *, settings=None, totals=None, include_co
     run = {"fact_record": fact_record, "phases": phases or [], "rows": rows or [], "settings": settings or {},
            "totals": totals or {}}
     out = [_build_hours(run), _not_counted(run), _size(run), _adjusted_lines(run),
-           _builders(run), _early_phases(run), _build_phase(run), _late_phases(run), _closing_phases(run), _total_weeks(run),
+           _builders(run), _early_phases(run), _build_phase(run), _late_phases(run), _closing_phases(run), _total_weeks(run), _timeline_adjusted(run),
            *_roles(run),
            _revenue(run), _contingency(run, bool(include_contingency))]
     return [e for e in out if e is not None]

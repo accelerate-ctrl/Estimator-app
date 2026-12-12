@@ -2651,6 +2651,58 @@
         "title": "SmeDecision",
         "type": "object"
       },
+      "TimelineAdjustmentSet": {
+        "additionalProperties": false,
+        "properties": {
+          "delta_sprints": {
+            "anyOf": [
+              {
+                "maximum": 520.0,
+                "minimum": -520.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delta Sprints"
+          },
+          "delta_weeks": {
+            "anyOf": [
+              {
+                "maximum": 520.0,
+                "minimum": -520.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delta Weeks"
+          },
+          "phase": {
+            "title": "Phase",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "phase"
+        ],
+        "title": "TimelineAdjustmentSet",
+        "type": "object"
+      },
       "TrySettings": {
         "description": "The four deal settings Try changes may vary (decision ADM: Try changes changes deal settings only).\nA setting left out is the revision's own, so a caller can vary one setting without restating the\nother three (the screen always sends all four).",
         "properties": {
@@ -10577,6 +10629,137 @@
           }
         },
         "summary": "Preview Staffing Adjustments",
+        "tags": [
+          "calculation"
+        ]
+      }
+    },
+    "/api/revisions/{revision_id}/timeline-adjustments": {
+      "delete": {
+        "description": "Back to the calculated timeline: every timeline adjustment of the revision is removed and it is recalculated.",
+        "operationId": "clear_timeline_adjustments_api_revisions__revision_id__timeline_adjustments_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "revision_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Revision Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Clear Timeline Adjustments",
+        "tags": [
+          "calculation"
+        ]
+      },
+      "get": {
+        "description": "The eight phases with the weeks the rules calculate, the weeks now and the fewest each can be adjusted\nto, and the adjustments on record. `phases` is empty when the scope has no calculated timeline yet.",
+        "operationId": "list_timeline_adjustments_api_revisions__revision_id__timeline_adjustments_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "revision_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Revision Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Timeline Adjustments",
+        "tags": [
+          "calculation"
+        ]
+      },
+      "put": {
+        "operationId": "set_timeline_adjustment_api_revisions__revision_id__timeline_adjustments_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "revision_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Revision Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TimelineAdjustmentSet"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Timeline Adjustment",
         "tags": [
           "calculation"
         ]

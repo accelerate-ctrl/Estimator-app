@@ -24,7 +24,7 @@ A governed catalogue-and-estimate application on one PostgreSQL 16 database. The
 - Version 2 calculates the full estimate from the active rule set and rate card. The engine is `backend/app/engine/` and follows `handoff_v2/docs/11_V2_ENGINE_SPEC.md`; it must reproduce `handoff_v2/tests/v2_golden_expected.json` exactly. No rule constant is hard-coded; every number comes from `calculation_rule_version.params`. The shared roles follow PLAN §52.3 (the weekly build load, rounded to `ratioRoles.bands`) as the approved departure from the workbook.
 - Rule sets and rate cards are changed only by the Admin Console publish flow. A published version is never edited.
 - Size is derived, never set. Cost and cost rates reach only ADMIN and MARGIN_VIEWER, enforced by the server. The margin is shown without contingency, and with it when "Include contingency" is ticked, for every estimator.
-- The staffing plan may be adjusted by hand after the engine has produced it. The engine itself is never changed by an adjustment.
+- The staffing plan may be adjusted by hand after the engine has produced it, and the timeline may be adjusted by hand, phase by phase (PLAN §72): the engine takes the timeline adjustment as an optional input and builds the plan on the adjusted phases. No rule is ever changed by an adjustment, and with no adjustment the engine runs exactly as the rules alone.
 - Library roles and platforms are not relabelled. Platform text is normalised by the rule set's aliases before any rule runs.
 - The v2 seeds come only from `handoff/sources/estimating/` (checksummed) via `seed/load_estimating_rules.py`.
 - Do not modify DDL in `schema.sql` to make code easier. If a change is needed, propose it in `PLAN.md` with the reason and wait for approval.

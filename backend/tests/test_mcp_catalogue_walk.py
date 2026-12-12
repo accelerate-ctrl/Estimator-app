@@ -206,6 +206,13 @@ def test_every_tool_reaches_its_route_and_succeeds(client, conn):
     assert [(a["row_key"], a["week_no"], float(a["hours"]), float(a["rule_hours"])) for a in listed] == [(row["row_key"], 1, was + 4, was)]
     cleared = call("clear_staffing_adjustments", revision_id=revision_id, row_key=row["row_key"])
     assert cleared["cleared"] == 1 and float(cleared["full_estimate"]["totals"]["staffed_hours"]) == float(fe["totals"]["staffed_hours"])
+    # the timeline adjusted by hand (PLAN §72): one week more on the last phase, read, then back to the calculated timeline
+    weeks = fe["derived"]["total_weeks"]
+    longer = call("set_timeline_adjustment", revision_id=revision_id, phase="post", delta_weeks=1, reason="walk")
+    assert longer["full_estimate"]["derived"]["total_weeks"] == weeks + 1 and longer["timeline_adjustments"][0]["reason"] == "walk"
+    assert call("list_timeline_adjustments", revision_id=revision_id)["totals"]["calculated_total_weeks"] == weeks
+    back = call("clear_timeline_adjustments", revision_id=revision_id)
+    assert back["cleared"] == 1 and back["full_estimate"]["totals"] == cleared["full_estimate"]["totals"]
     # the tick is saved and changes no figure
     assert call("set_include_contingency", revision_id=revision_id, include_contingency=True)["include_contingency"] is True
     assert call("get_revision", revision_id=revision_id)["include_contingency"] is True

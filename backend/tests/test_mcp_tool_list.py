@@ -23,14 +23,15 @@ def test_everyone_is_listed_the_short_list_and_it_is_short(client, writer, stewa
     estimator = names(client, bearer(client))                              # tester@: signed in, no role
     admin = names(client, bearer(client, email="steward@zennify.com"))     # an Administrator
     assert estimator == admin == [t.name for t in CATALOGUE if t.name in LISTED] + list(passthrough.NAMES)
-    assert len(estimator) <= 20, len(estimator)
+    assert len(estimator) <= 22, len(estimator)                            # 21 since the two timeline tools (PLAN.md §72)
     # nothing of the administration is in it, for anyone: that is done in the application
     needs = _roles_by_route(client.app)
     assert not [n for n in LISTED if needs.get((BY_NAME[n].method, BY_NAME[n].path))]
     # and of what is listed, few tools write
     writers = [t["name"] for t in tools(client, bearer(client)) if t["annotations"]["readOnlyHint"] is False]
     assert sorted(writers) == sorted(["create_estimate", "create_revision", "edit_lines", "calculate_revision", "set_include_contingency",
-                                      "set_staffing_adjustment", "clear_staffing_adjustments", "api_request"])
+                                      "set_staffing_adjustment", "clear_staffing_adjustments",
+                                      "set_timeline_adjustment", "clear_timeline_adjustments", "api_request"])
 
 
 def test_the_short_list_builds_changes_and_prices_an_estimate_end_to_end(client, writer):

@@ -301,7 +301,7 @@ def test_adjusted_hours_are_rounded_half_up_to_the_cent_as_the_database_stores_t
 
 # INCOMPLETE_LINES added 2026-11-19 (PLAN.md §53.9 answer 16): the lines G1 names, reported as information
 CHECKS = ["UNMAPPED_ROLE", "INCOMPLETE_LINES", "LANE_SHORTFALL", "SCOPED_TRUNCATED", "SCOPED_NOT_STAFFED", "RATIO_CAPPED", "NO_REASON", "FIXED_WITH_QUANTITY", "MISSING_RATE", "MULESOFT_CONSULTANT",
-          "SIZE", "TOTALS", "VERSIONS", "STAFFING_ADJUSTED"]
+          "SIZE", "TOTALS", "VERSIONS", "TIMELINE_ADJUSTED", "STAFFING_ADJUSTED"]     # TIMELINE_ADJUSTED since PLAN.md §72
 
 
 def test_the_revision_payload_lists_the_checks_each_ok_or_check_with_one_sentence(client, conn, rev):
@@ -316,7 +316,7 @@ def test_the_revision_payload_lists_the_checks_each_ok_or_check_with_one_sentenc
     turned = {c["code"]: c for c in r.json()["checks"]}
     assert [c for c in CHECKS if not turned[c]["ok"]] == ["RATIO_CAPPED", "STAFFING_ADJUSTED"]
     assert "Project Manager" in turned["STAFFING_ADJUSTED"]["text"] and turned["RATIO_CAPPED"]["text"] != "No role exceeds the weekly maximum."
-    assert len(r.json()["checks"]) == 14                                    # the raised check is folded into its place, not listed twice
+    assert len(r.json()["checks"]) == 15                                    # the raised check is folded into its place, not listed twice
 
 
 def test_scoped_hours_a_capped_weekly_figure_leaves_unstaffed_are_reported(client, conn, writer):
@@ -370,7 +370,7 @@ def test_a_solution_architect_scope_line_is_left_out_said_so_and_enters_the_esti
     assert payload["checks"][0] == {"code": "UNMAPPED_ROLE", "ok": False, "text": (
         "460 hours of scope are not in the estimate: line 3 (Solution Architect, 400 hours) and line 4 (Architect, 60 hours). "
         + WHY + " " + WHAT_TO_DO)}
-    assert len(payload["checks"]) == 14                                                  # (14 since INCOMPLETE_LINES) the engine's raised check is not listed a second time
+    assert len(payload["checks"]) == 15                                                  # (15 since TIMELINE_ADJUSTED, PLAN.md §72; 14 since INCOMPLETE_LINES) the engine's raised check is not listed a second time
     said = next(e for e in fe["description"] if e["key"] == "scope_not_counted")
     assert said["value"] == "460 hours" and "2 scope lines carry a role the estimating rules do not count" in said["text"]
     # the role of the line is changed to one the rules count: its hours enter the estimate under that role's rule

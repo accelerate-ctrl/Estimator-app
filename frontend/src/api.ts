@@ -76,3 +76,10 @@ export const api = {
   patch: (path: string, body: any) => request("PATCH", path, body),
   del: (path: string, body?: any) => request("DELETE", path, body),
 };
+
+/** The web build has no connector: no connector tool is listed, and none is called. (The artifact build's
+ * api module answers these from the connector's own list.) */
+export const connectorHas = (_name: string): boolean => false;
+export async function connectorCall(name: string, _args: Record<string, any>): Promise<any> {
+  throw new ApiError(503, { code: "TOOL_NOT_LISTED", rule: `${name} is not available here.` });
+}

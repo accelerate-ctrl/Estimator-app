@@ -15,8 +15,8 @@ from .normalise import canon, same_text  # noqa: F401  (canon is re-exported for
 from .route import POOL_CM, POOL_DA, KIND_DEVELOPER, KIND_CONSULTANT, route_lines
 from .staffing import (PLATFORM_ALL, PLATFORM_ASSESSMENT, TYPE_FIXED, TYPE_FT, TYPE_SHARE, Row,
                        build_rows, lane_staffing, price_rows, shared_weekly, spread_row, totals_of)
-from .timeline import (ZERO, COMPLEXITIES, SIZES, band, builders_and_sprints, ceil, derive_size, ladder_rung, lanes_of,
-                       phases_of, tier)
+from .timeline import (ZERO, COMPLEXITIES, SIZES, adjust, band, builders_and_sprints, ceil, derive_size, ladder_rung, lanes_of,
+                       phases_of, sprints_in, tier)
 from .trace import trace
 
 # the rule each fact names: the section of document 11 that states it
@@ -75,9 +75,16 @@ class EngineResult:
     totals: dict
     lanes: list
     fact_record: dict
+    # the calculated timeline beside the adjusted one, when a timeline adjustment was given (PLAN.md §72.3); else None
+    timeline: dict | None = None
 
 
-def run(lines, deal: dict, params: dict, rates: dict) -> EngineResult:
+def run(lines, deal: dict, params: dict, rates: dict, timeline: dict | None = None) -> EngineResult:
+    """`timeline` is optional (PLAN.md §72.3): {phase key: {delta_weeks, delta_sprints}}, the estimator's
+    adjustment of the calculated timeline. Without one, nothing below runs differently from the rules
+    alone. With one, the calculated phases are produced as always, the adjustment is laid over them
+    (`timeline.adjust`), and the staffing plan, its prices and the line trace are built on the adjusted
+    phases by the same rules. No rule is changed by it."""
     checks = Checks()
     facts = Facts(params)
     mule = params["platformLabels"]["mulesoft"]                                                    # P40, compared on the key (§3)
@@ -130,12 +137,18 @@ def run(lines, deal: dict, params: dict, rates: dict) -> EngineResult:
     # ---- step D: builders, sprints, timeline (§6) ----
     builders, sprints = builders_and_sprints(largest, params)                                      # B17, B24
     phases = phases_of(sprints, deal, params)                                                      # B21:D28
+    calculated = None
+    if timeline:                                                                                   # PLAN §72.3: the estimator's adjustment
+        calculated = phases
+        phases = adjust(calculated, timeline, params)
     total_weeks = phases[-1].pos_end                                                               # B30
     by_key = {p.key: p for p in phases}
     build_weeks = by_key["build"].weeks
     b_start, b_end = by_key["build"].pos_start, by_key["build"].pos_end                            # Build_Start, Build_End
     d_start = by_key["disc"].pos_start                                                             # Disc_Start
-    _timeline_facts(facts, deal, params, largest, largest_lines, builders, sprints, phases, total_weeks)
+    _timeline_facts(facts, deal, params, largest, largest_lines, builders, sprints, calculated or phases,
+                    (calculated or phases)[-1].pos_end)
+    adjusted_timeline = _adjusted_timeline_facts(facts, calculated, phases, sprints, timeline, params) if calculated else None
     facts.derive("contingency", RULE_CONTINGENCY, f"risk:{deal['risk']}", (f"contingencyPct.{deal['risk']}",),
                  {"contingency_pct": contingency_pct})
 
@@ -298,13 +311,36 @@ def run(lines, deal: dict, params: dict, rates: dict) -> EngineResult:
     alloc = trace(rows, routed)
     out_lines = [{"id": ln.id, "line_no": ln.line_no, "platform": ln.platform, "role": ln.role, "hours": ln.hours,
                   "normalized_platform": ln.normalized_platform, "route": ln.route, **alloc[ln.id]} for ln in routed]
-    derived = {"size": size, "role_tier": role_tier, "builders": builders, "sprints": sprints, "build_weeks": build_weeks,
+    derived = {"size": size, "role_tier": role_tier, "builders": builders,
+               # on an adjusted timeline: the sprints Build is cut into, so the three agree with the phases (PLAN §72.3)
+               "sprints": adjusted_timeline["sprints"] if adjusted_timeline else sprints, "build_weeks": build_weeks,
                "total_weeks": total_weeks, "largest_lane_hours": largest}
     lane_summaries = [{"platform": st.lane.platform, "kind": st.lane.kind, "hours": st.lane.hours, "resource": st.resource,
                        "full_time": st.ft, "full_time_rate": st.ft_rate, "part_time_rate": st.p_rate, "part_time_weeks": st.p_weeks,
                        "ft_tail": st.ft_tail, "pt_tail": st.p_tail, "allocated": st.allocated, "variance": st.variance,
                        "weekly_load": st.weekly_load, "lines": [ln.id for ln in st.lane.lines]} for st in lane_results]
-    return EngineResult(derived, phases, rows, out_lines, checks.as_list(), totals, lane_summaries, facts.record(rows))
+    return EngineResult(derived, phases, rows, out_lines, checks.as_list(), totals, lane_summaries, facts.record(rows), adjusted_timeline)
+
+
+def _adjusted_timeline_facts(facts: Facts, calculated, phases, sprints, timeline: dict, params: dict) -> dict:
+    """What a timeline adjustment did (PLAN.md §72.3), for the result and the fact record. The phase
+    facts keep the weeks the rules gave (so each rule's sentence stays true) and take the adjusted first
+    and last week, and the adjusted weeks where they differ; the total is the adjusted one, with the
+    calculated one beside it."""
+    was = {p.key: p for p in calculated}
+    now = {p.key: p for p in phases}
+    for p in phases:
+        facts.amend(f"phase:{p.key}", {"start_week": p.start, "end_week": p.end,
+                                       **({"adjusted_weeks": p.weeks} if p.weeks != was[p.key].weeks else {})})
+    facts.amend("total_weeks", {"calculated_total_weeks": calculated[-1].pos_end, "total_weeks": phases[-1].pos_end,
+                                **{f"{k}_weeks": p.weeks for k, p in now.items()}})
+    return {"calculated_total_weeks": calculated[-1].pos_end, "total_weeks": phases[-1].pos_end,
+            "calculated_build_weeks": was["build"].weeks, "build_weeks": now["build"].weeks,
+            "calculated_sprints": sprints, "sprints": sprints_in(now["build"].weeks, params),
+            "phases": [{"key": p.key, "label": p.label, "calculated_weeks": was[p.key].weeks, "weeks": p.weeks,
+                        "delta_weeks": int((timeline.get(p.key) or {}).get("delta_weeks") or 0),
+                        "delta_sprints": int((timeline.get(p.key) or {}).get("delta_sprints") or 0)}
+                       for p in phases if p.weeks != was[p.key].weeks]}
 
 
 def _timeline_facts(facts: Facts, deal: dict, params: dict, largest, largest_lines, builders, sprints, phases, total_weeks):

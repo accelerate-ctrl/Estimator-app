@@ -8323,6 +8323,107 @@ parameter). No tool name, parameter, response field, route, role, engine, rule o
 
 Verified on a fresh `make db-gate` database: the gate passed; the backend suite, 2610 passed.
 
+## The review of 10 December on the page: Refine reordered, the timeline adjusted in its bar, a PS Quote preview (2026-12-12)
+
+At the owner's instruction after the review with Sam. Front end only: no DDL, engine, rule, route or connector
+change. Published to the organisation's artifact as version 1797023008-4a3c.
+
+`frontend/src/artifact/refine/RefineLayer.tsx`: the scope lines are the last section; the Rates and the Rules
+sections are no longer drawn (hide only, the owner's ruling: `refine_rules` and `refine_change` in the Claude panel
+and `qa/artifact/walk.js` still read and change a refinement's rates and rules, and a refinement that has changed
+them calculates with them and no longer says so on the page).
+
+`frontend/src/artifact/redesign/TimelineAdjust.tsx` (new): the timeline bar above the staffing plan, each phase a
+button with an "Adjust" strip, Build naming its sprints; a clicked phase opens weeks − / + (Build: sprints too), an
+optional reason and Done under the bar. A change is sent as the connector tools `set_timeline_adjustment` and
+`clear_timeline_adjustments` and the revision is read again; nothing is worked out on the page. The connector lists
+neither tool yet, so the control says "Timeline adjustments arrive with the next Estimator update" and sends
+nothing: the sending path is not exercised. `timelineOf` reads total weeks, build weeks and the sprint count from
+the phases and sprints the revision returned; `FullEstimate.tsx`, `Studio.tsx` and `screens/Results.tsx`
+(`lastWeekOf`: the timeline axis and the staffing plan's week columns) read through it.
+
+`frontend/src/artifact/redesign/PSQuote.tsx` (new): the button "PS Quote" (`PS_QUOTE_LABEL`) leads the full
+estimate's bar, enabled for the latest revision when calculated, not stale and with no blocking gate failing
+(`psQuoteState`), the reason as its tooltip otherwise; it opens the read-only "PS Quote submission" view (banner
+"Submission to Salesforce is not live yet.", totals, timeline, staffing rows; cost for margin viewers), which makes
+no call of any kind.
+
+`frontend/src/artifact/api.ts` and `frontend/src/api.ts`: `connectorHas`, `connectorCall` (the web build answers
+that no tool is listed). `workspace.css`: the styles; under 1200 px the staffing plan's pinned total and money
+columns scroll with the table instead of covering the weeks.
+
+`docs/handoff/REVIEW_10_DEC_HANDOFF_PROMPT.md`: the brief for the whole change (page, PS Quote, back end and connector tools),
+with the arguments and the fields this page sends and reads.
+
+Verified in the browser against the live database on one estimate: scope hours, staffed hours, weeks and revenue
+as the database lists them, before and after; Refine's order; the bar and a clicked phase at a narrow and a wide
+window; the PS Quote view; home, workspace, catalogue and Admin Console load. `psQuoteState` and `timelineOf` by a
+scripted check (stale, a blocking gate, not calculated, not the latest revision; labels following returned phases).
+`tsc --noEmit` clean; the web build builds. Not run: `make db-gate`, the backend suites, `qa/artifact/walk.js`.
+
+## The timeline adjusted by hand, in the back end and the connector (2026-12-12, PLAN.md §72)
+
+At the owner's instruction (the review of 10 December, Part C). Proposed in `PLAN.md` §72, approved by the owner
+(§72.12 records the approval word for word and what was built differently); the deviation from document 11 and from
+CLAUDE.md's earlier wording is `docs/qa/DEVIATIONS.md` D-2.2.3. Not deployed, and `VERSION` is not changed: the
+release is the owner's.
+
+`db/migrations/0030_timeline_adjustment.sql` (new; `schema.sql` and earlier migrations untouched):
+`estimate.timeline_adjustment`, one row per revision and phase holding the whole difference from the calculated
+timeline (`delta_weeks`; `delta_sprints` on Build only), an optional reason, who and when; the frozen-revision
+trigger refuses a write to a superseded revision.
+
+`backend/app/engine/timeline.py` (`adjust`, `sprints_in`), `core.py` (`run(..., timeline=None)`), `facts.py`
+(`amend`): the engine takes the adjustment as an optional fifth input, lengthens or shortens only the adjusted
+phase, and builds the staffing rows on the adjusted phases by the unchanged rules. With no adjustment nothing runs
+differently: the golden vectors reproduce exactly. No rule constant was added.
+
+`backend/app/modules/timeline_adjustments.py` (new), `calculation.py`, `snapshot.py`, `estimates.py`,
+`full_estimate.py`, `describe.py`, `exports.py`: `GET`, `PUT` and `DELETE /api/revisions/{id}/timeline-adjustments`
+(the revision is recalculated in the same request and the answer is the revision as `get_revision` gives it); the
+refusals `UNKNOWN_PHASE`, `SPRINTS_ON_BUILD_ONLY`, `NO_BUILD_TO_ADJUST`, `BUILD_BELOW_ONE_SPRINT`,
+`PHASE_BELOW_ZERO`, `TIMELINE_EMPTY` (422) and `NOT_CALCULATED` (409); the adjustments are in the input hash only
+when there are any, are copied to a new revision, and one the calculated timeline can no longer take is dropped and
+listed at calculation. The revision carries `timeline_adjustments`, each phase its `calculated_weeks`, the checks a
+`TIMELINE_ADJUSTED` line, "How it was produced" an entry with the reason, the Excel summary a row. Staffing
+adjustments made by hand stay on their row and week; one whose row or week is gone is dropped and listed, as before.
+
+`backend/app/mcp/tools.py`, `compact.py`: `set_timeline_adjustment` and `clear_timeline_adjustments` (both listed),
+`list_timeline_adjustments` (not listed). `docs/openapi.json`, `docs/ERROR_CODES.md` and
+`frontend/src/artifact/tools.ts` regenerated by their generators; `docs/MCP_CONNECTOR.md`;
+`frontend/artifact.capabilities.json` names the two tools.
+
+`frontend/src/artifact/redesign/TimelineAdjust.tsx`: the bracket beside an adjusted phase reads the returned
+`calculated_weeks`. No other page change; Part A's items were checked against the brief and hold.
+
+`qa/artifact/walk.js`: the timeline (one more sprint with a reason, the bar and the totals against `get_revision`,
+the reason in "How it was produced", Reset, a change with no reason, the stepper at its limit), the PS Quote view
+and its button (fresh, stale, a gate failing), Refine's section order; `ESTIMATOR_SCHEME=dark`. The step that set a
+rate through Refine's Rates section, which the page no longer draws, now sets it through `refine_change`.
+
+`docs/handoff/REVIEW_10_DEC_HANDOFF_PROMPT.md` removed: the brief it held is built and recorded here and in §72.
+
+Checks: `make db-gate` PASSED on a fresh database with migration 0030; the backend suite 2705 passed (the golden
+vectors, `test_engine_timeline_adjustment.py` and `test_timeline_adjustment_routes.py` among them);
+`make openapi-check` matches; `npx tsc --noEmit -p .` clean; `npm run build:artifact` with one `NO_CONNECTOR` in
+`dist-artifact/index.html`; `npm run build` builds; `qa/artifact/walk.js` against a local back end at 1440 px and at
+800 px, light and dark: 28 screens with no error notice and every check above true. The `e2e/` suite runs in CI on the pull request.
+
+`qa/offering_map/isolation_gate.py`: migration 0030's four objects named as its own, as 0026's were. The first CI
+run on the pull request failed at `make offering-gates` (ISOLATION BROKEN) because they were not; that gate had not
+been run locally before the push. Run since: it passes.
+
+`e2e/tests/refinement.spec.ts` (REF-UI-04): 15 checks listed, `TIMELINE_ADJUSTED` among them. The second CI run
+failed there on the count of 14; the acceptance suite had not been run locally. Run since: that file's 12 pass, and
+the other 71 passed in that CI run.
+
+Not published: the artifact named in the brief is not reachable from the session that did this work, and the back
+end is not deployed. Until it is, the published page keeps saying that timeline adjustments arrive with the next
+Estimator update.
+
+Seen on a worked estimate and left as the rules give it: a longer Build can lower the price, because the shared
+roles follow the weekly build load (PLAN §52.3) and a longer Build lowers it (§72.12).
+
 ## Appendix — Full validation.sql output (Phase 0)
 
 ```

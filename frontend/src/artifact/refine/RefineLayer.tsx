@@ -12,8 +12,6 @@ const pct = (n: any) => (n == null ? "–" : (Number(n) * 100).toFixed(1) + " %"
 export default function RefineLayer() {
   const [s, setS] = useState<RefState>(getRefine());
   const [problem, setProblem] = useState<string | null>(null);
-  const [rulesOpen, setRulesOpen] = useState(false);
-  const [rulesText, setRulesText] = useState("");
   useEffect(() => onRefine(setS), []);
   if (!s.open) return null;
 
@@ -40,8 +38,6 @@ export default function RefineLayer() {
   const delta = (now: number, was: number | null | undefined) => (was == null ? "" : `estimate: ${money(was)} (${now - was >= 0 ? "+" : ""}${money(now - was).replace("$-", "-$")})`);
   const phaseOf = (w: number) => (ok ? r.phases.find((p: any) => p.start != null && p.start <= w && w <= p.end) : null) ?? {};
   const adjusted = new Set(doc.adjustments.map((a) => `${a.row_key}|${a.week_no}`));
-  const inPlan = new Set<string>(ok ? r.rows.map((x: any) => x.priced_as) : []);
-  const rateRoles = Object.keys(eff.rates).sort((a, b) => Number(inPlan.has(b)) - Number(inPlan.has(a)) || a.localeCompare(b));
   const pills = (label: string, value: any, options: [any, string][], pick: (v: any) => void) => (
     <div className="setting-row" role="group" aria-label={label}>
       <div className="eyebrow quiet">{label}</div>
@@ -53,7 +49,7 @@ export default function RefineLayer() {
     <div className="rf-layer"><div className="content">{head}
       <div className="results">
         <p className="notice">
-          This is your own working copy. Change anything: hours, roles, the deal, the staffing plan, the rates and the rules themselves.
+          This is your own working copy. Change anything: hours, roles, the deal and the staffing plan.
           It starts from {s.base.source} and is saved to Google Cloud under your name. The estimate it came from is not changed.
         </p>
         {problem && <p className="error-notice">{problem}</p>}
@@ -78,7 +74,7 @@ export default function RefineLayer() {
         )}
 
         <section className="fe-section rf-stack">
-          <div className="panel rf-pad rf-deal">
+          <div className="panel rf-pad rf-deal" data-testid="rf-deal">
             <h3>Deal</h3>
             {pills("OVERALL COMPLEXITY", doc.deal.complexity, LMH.map((x) => [x, x]), (v) => void run([{ op: "set_deal", complexity: v }]))}
             {pills("RISK · SETS CONTINGENCY", doc.deal.risk, LMH.map((x) => [x, `${x} ${pct(eff.params.contingencyPct?.[x])}`]), (v) => void run([{ op: "set_deal", risk: v }]))}
@@ -87,34 +83,6 @@ export default function RefineLayer() {
             <label className="check" htmlFor="rf-contingency"><input id="rf-contingency" type="checkbox" checked={inc} onChange={(e) => void run([{ op: "set_deal", include_contingency: e.target.checked }])} />Include contingency</label>
             <h3 style={{ marginTop: 16 }}>Notes</h3>
             <textarea id="rf-notes" aria-label="Notes on this refinement" rows={3} style={{ width: "100%" }} defaultValue={doc.notes} placeholder="Why this version differs" onBlur={(e) => { if (e.target.value !== doc.notes) void run([{ op: "note", text: e.target.value }]); }} />
-          </div>
-          <div className="panel">
-            <h3 className="rf-pad" style={{ paddingBottom: 0 }}>Scope lines <span className="small muted">· {doc.lines.length} {doc.lines.length === 1 ? "line" : "lines"}, {num(doc.lines.reduce((sum, l) => sum + Number(l.hours || 0), 0))} h</span></h3>
-            <div className="rf-table-wrap"><table className="grid rf-lines">
-              <colgroup><col className="c-line" /><col className="c-plat" /><col className="c-role" /><col className="c-hours" /><col className="c-act" /></colgroup>
-              <thead><tr><th>Line</th><th>Platform</th><th>Role</th><th className="r">Hours</th><th /></tr></thead>
-              <tbody>
-                {doc.lines.map((l) => (
-                  <tr key={l.id}>
-                    <td>{l.name}{l.added ? <span className="small muted"> · added here</span> : null}</td>
-                    <td>{l.platform}</td>
-                    <td><select aria-label={`Role of ${l.name}`} value={l.role} onChange={(e) => void run([{ op: "set_line", line_id: l.id, role: e.target.value }])}>
-                      {Array.from(new Set([l.role, ...ROLES])).map((x) => <option key={x}>{x}</option>)}</select></td>
-                    <td className="r"><input className="rf-num" type="number" min={0} step="any" aria-label={`Hours of ${l.name}`} key={l.hours} defaultValue={l.hours}
-                      onBlur={(e) => { const v = Number(e.target.value); if (v !== l.hours) void run([{ op: "set_line", line_id: l.id, hours: v }]); }} />
-                      {l.baseHours != null && l.baseHours !== l.hours ? <div className="small muted">was {num(l.baseHours)}</div> : null}</td>
-                    <td><button className="linklike danger" aria-label={`Remove ${l.name}`} onClick={() => void run([{ op: "remove_line", line_id: l.id }])}>Remove</button></td>
-                  </tr>))}
-              </tbody>
-            </table></div>
-            <form className="rf-add" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); const name = String(f.get("name") || "").trim(); if (!name) return;
-              void run([{ op: "add_line", name, platform: String(f.get("platform") || "").trim() || (doc.lines[0]?.platform ?? "Custom"), role: String(f.get("role")), hours: Number(f.get("hours")) || 0 }]); e.currentTarget.reset(); }}>
-              <input name="name" id="rf-new-name" placeholder="Add a line: name" aria-label="New line name" />
-              <input name="platform" id="rf-new-platform" placeholder="Platform" aria-label="New line platform" />
-              <select name="role" id="rf-new-role" aria-label="New line role" defaultValue="Consultant">{ROLES.map((x) => <option key={x}>{x}</option>)}</select>
-              <input name="hours" id="rf-new-hours" className="rf-num" type="number" min={0} step="any" placeholder="Hours" aria-label="New line hours" />
-              <button className="secondary compact" type="submit">Add</button>
-            </form>
           </div>
         </section>
 
@@ -148,33 +116,39 @@ export default function RefineLayer() {
           </section>
         </>)}
 
-        <section className="fe-section two-panels">
-          <div className="panel">
-            <h3 className="rf-pad" style={{ paddingBottom: 0 }}>Rates for this refinement</h3>
-            <div className="rf-scroll"><table className="grid">
-              <thead><tr><th>Role</th><th className="r">Bill</th><th className="r">Cost</th></tr></thead>
-              <tbody>{rateRoles.map((role) => (
-                <tr key={role} className={doc.overrides.rates[role] ? "changed" : ""}><td>{role}{inPlan.has(role) ? <span className="small muted"> · in the plan</span> : null}</td>
-                  <td className="r"><input className="rf-num" type="number" min={0} step="any" aria-label={`${role} bill rate`} key={`b${eff.rates[role].bill}`} defaultValue={eff.rates[role].bill}
-                    onBlur={(e) => { const v = Number(e.target.value); if (v !== eff.rates[role].bill) void run([{ op: "set_rate", role, bill: v }]); }} /></td>
-                  <td className="r"><input className="rf-num" type="number" min={0} step="any" aria-label={`${role} cost rate`} key={`c${eff.rates[role].cost}`} defaultValue={eff.rates[role].cost}
-                    onBlur={(e) => { const v = Number(e.target.value); if (v !== eff.rates[role].cost) void run([{ op: "set_rate", role, cost: v }]); }} /></td></tr>))}</tbody>
+        {ok && r.checks.length > 0 && <section className="fe-section"><div className="panel"><h3 className="rf-pad" style={{ paddingBottom: 0 }}>Checks</h3><ul className="checks">{r.checks.map((c: any) => <li key={c.code}><span className="okbadge warn">{c.code.replace(/_/g, " ")}</span><span>{c.text}</span></li>)}</ul></div></section>}
+
+        {/* the scope lines, last on the page (review of 10 December) */}
+        <section className="fe-section rf-stack">
+          <div className="panel" data-testid="rf-scope-lines">
+            <h3 className="rf-pad" style={{ paddingBottom: 0 }}>Scope lines <span className="small muted">· {doc.lines.length} {doc.lines.length === 1 ? "line" : "lines"}, {num(doc.lines.reduce((sum, l) => sum + Number(l.hours || 0), 0))} h</span></h3>
+            <div className="rf-table-wrap"><table className="grid rf-lines">
+              <colgroup><col className="c-line" /><col className="c-plat" /><col className="c-role" /><col className="c-hours" /><col className="c-act" /></colgroup>
+              <thead><tr><th>Line</th><th>Platform</th><th>Role</th><th className="r">Hours</th><th /></tr></thead>
+              <tbody>
+                {doc.lines.map((l) => (
+                  <tr key={l.id}>
+                    <td>{l.name}{l.added ? <span className="small muted"> · added here</span> : null}</td>
+                    <td>{l.platform}</td>
+                    <td><select aria-label={`Role of ${l.name}`} value={l.role} onChange={(e) => void run([{ op: "set_line", line_id: l.id, role: e.target.value }])}>
+                      {Array.from(new Set([l.role, ...ROLES])).map((x) => <option key={x}>{x}</option>)}</select></td>
+                    <td className="r"><input className="rf-num" type="number" min={0} step="any" aria-label={`Hours of ${l.name}`} key={l.hours} defaultValue={l.hours}
+                      onBlur={(e) => { const v = Number(e.target.value); if (v !== l.hours) void run([{ op: "set_line", line_id: l.id, hours: v }]); }} />
+                      {l.baseHours != null && l.baseHours !== l.hours ? <div className="small muted">was {num(l.baseHours)}</div> : null}</td>
+                    <td><button className="linklike danger" aria-label={`Remove ${l.name}`} onClick={() => void run([{ op: "remove_line", line_id: l.id }])}>Remove</button></td>
+                  </tr>))}
+              </tbody>
             </table></div>
-          </div>
-          <div className="panel rf-pad">
-            <h3>Rules for this refinement</h3>
-            <p className="small muted">The whole rule set: hours a week, sprint length, the builder ladder, each role's share, the phases, contingency, who builds where.
-              {doc.overrides.params ? " Changed from the published rules." : " As published."}</p>
-            {!rulesOpen ? <button className="secondary" onClick={() => { setRulesText(JSON.stringify(eff.params, null, 2)); setRulesOpen(true); }}>Edit the rules</button> : (<>
-              <textarea id="rf-rules" aria-label="Rule set as JSON" className="rf-rules" spellCheck={false} value={rulesText} onChange={(e) => setRulesText(e.target.value)} />
-              <div className="cx-row">
-                <button className="primary" onClick={async () => { let params: any; try { params = JSON.parse(rulesText); } catch (e: any) { setProblem(`That is not valid JSON: ${e.message}`); return; }
-                  const out = await change([{ op: "set_rules", params }]); setProblem(out.ok ? null : out.error); if (out.ok) setRulesOpen(false); }}>Apply</button>
-                <button className="secondary" onClick={() => setRulesOpen(false)}>Cancel</button>
-              </div></>)}
+            <form className="rf-add" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); const name = String(f.get("name") || "").trim(); if (!name) return;
+              void run([{ op: "add_line", name, platform: String(f.get("platform") || "").trim() || (doc.lines[0]?.platform ?? "Custom"), role: String(f.get("role")), hours: Number(f.get("hours")) || 0 }]); e.currentTarget.reset(); }}>
+              <input name="name" id="rf-new-name" placeholder="Add a line: name" aria-label="New line name" />
+              <input name="platform" id="rf-new-platform" placeholder="Platform" aria-label="New line platform" />
+              <select name="role" id="rf-new-role" aria-label="New line role" defaultValue="Consultant">{ROLES.map((x) => <option key={x}>{x}</option>)}</select>
+              <input name="hours" id="rf-new-hours" className="rf-num" type="number" min={0} step="any" placeholder="Hours" aria-label="New line hours" />
+              <button className="secondary compact" type="submit">Add</button>
+            </form>
           </div>
         </section>
-        {ok && r.checks.length > 0 && <section className="fe-section"><div className="panel"><h3 className="rf-pad" style={{ paddingBottom: 0 }}>Checks</h3><ul className="checks">{r.checks.map((c: any) => <li key={c.code}><span className="okbadge warn">{c.code.replace(/_/g, " ")}</span><span>{c.text}</span></li>)}</ul></div></section>}
       </div>
     </div></div>
   );

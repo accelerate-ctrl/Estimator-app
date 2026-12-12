@@ -124,6 +124,20 @@ export async function learnTools(): Promise<void> {
   } catch { available = null; }
 }
 const usable = (name: string) => available === null || available.has(name);
+/** Whether the connector lists this tool for the person. False while the list is not known: a tool is offered
+ * on the page only once the connector has said it has it. */
+export const connectorHas = (name: string): boolean => available !== null && available.has(name);
+/** One named tool of the connector, called as a write: for a tool with no route of the application's behind it
+ * on this page. Never called for a tool the connector does not list. */
+export async function connectorCall(name: string, args: Record<string, any>): Promise<any> {
+  if (!connectorHas(name)) throw new ApiError(503, { code: "TOOL_NOT_LISTED", rule: `The Estimator connector does not offer ${name} yet.` });
+  quietUntil = Date.now() + 60000; lastWrite = Date.now();
+  try {
+    const res = await call(SERVER, name, args, { cache: false });
+    try { await mcp.invalidate(SERVER); } catch { /* nothing cached */ }
+    return res.payload;
+  } catch (e) { throw toApiError(e); } finally { quietUntil = Date.now() + 1500; }
+}
 /** Refusals that mean the app would not call the tool at all: it is not one the connector lists. */
 const NOT_LISTED = new Set(["not_in_manifest", "blocked_by_policy", "server_not_found"]);
 

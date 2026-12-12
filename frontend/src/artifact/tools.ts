@@ -354,6 +354,47 @@ export const TOOLS: ConnectorTool[] = [
   "writes": true
  },
  {
+  "name": "list_timeline_adjustments",
+  "method": "GET",
+  "path": "/api/revisions/{revision_id}/timeline-adjustments",
+  "props": {
+   "revision_id": "string"
+  },
+  "required": [
+   "revision_id"
+  ],
+  "writes": false
+ },
+ {
+  "name": "set_timeline_adjustment",
+  "method": "PUT",
+  "path": "/api/revisions/{revision_id}/timeline-adjustments",
+  "props": {
+   "delta_sprints": "integer",
+   "delta_weeks": "integer",
+   "phase": "string",
+   "reason": "string",
+   "revision_id": "string"
+  },
+  "required": [
+   "revision_id",
+   "phase"
+  ],
+  "writes": true
+ },
+ {
+  "name": "clear_timeline_adjustments",
+  "method": "DELETE",
+  "path": "/api/revisions/{revision_id}/timeline-adjustments",
+  "props": {
+   "revision_id": "string"
+  },
+  "required": [
+   "revision_id"
+  ],
+  "writes": true
+ },
+ {
   "name": "try_revision_settings",
   "method": "POST",
   "path": "/api/revisions/{revision_id}/try",

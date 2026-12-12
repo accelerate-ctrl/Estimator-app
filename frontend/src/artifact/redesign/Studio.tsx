@@ -7,6 +7,7 @@ import { CartLine, CustomLineForm, SettingsModal, fmt, hoursNow, incompleteSumma
 import AddToLibrary from "../../components/AddToLibrary";
 import ScopeItemRecord from "../../components/ScopeItemRecord";
 import Catalogue from "./Catalogue";
+import { timelineOf } from "./TimelineAdjust";
 import { LEVELS, hrs, levelName, newId, usd0, useBump } from "./shared";
 
 /** The estimate workspace: the catalogue beside the estimate lines on one screen, then Proceed to full estimate.
@@ -275,7 +276,7 @@ export default function Studio({ me }: { me: Me }) {
             <div><span>Lines</span><b className={bump} data-testid="zr-line-count">{lines.length}</b></div>
             <div><span>Scope hours</span><b className={bump} data-testid="zr-scope-hours">{hrs(scopeHours)}</b></div>
             <div className="pr"><span>Price {settling && !isNew && <i className="dot" />}</span>
-              {priced ? <b data-testid="zr-price">{usd0(revision.include_contingency ? fe.totals.revenue_with_contingency : fe.totals.revenue)}<small> · {fe.derived.total_weeks} wk</small></b>
+              {priced ? <b data-testid="zr-price">{usd0(revision.include_contingency ? fe.totals.revenue_with_contingency : fe.totals.revenue)}<small> · {timelineOf(fe).totalWeeks} wk</small></b>
                 : <em data-testid="zr-price">{lines.length ? (fe && !isNew ? "Changed · recalculate" : "When you calculate") : "—"}</em>}</div>
           </div>
           <div className="zw-acts">

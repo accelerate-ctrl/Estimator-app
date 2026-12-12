@@ -34,8 +34,8 @@ from ..engine import run as run_engine
 from ..events import record_audit, record_event
 from ..factor import is_fixed_with_quantity
 from ..identity import User, current_user
-from ..snapshot import adjustment_rows, input_hash, input_snapshot, line_rows
-from . import adjustments, full_estimate, gates
+from ..snapshot import adjustment_rows, timeline_rows, input_hash, input_snapshot, line_rows
+from . import adjustments, full_estimate, gates, timeline_adjustments
 from .estimates import OFFERING_BUCKET_LABEL_SQL, OFFERING_BUCKET_SQL, _revision_for, _revision_payload
 
 router = APIRouter(tags=["calculation"])
@@ -158,16 +158,36 @@ def engine_lines(db, revision_id, column: str = "resolved_hours") -> list[dict]:
                 (revision_id,)).fetchall()]
 
 
-def dry_run(db, rev: dict, lines=None, deal: dict | None = None, rules=None, card=None, adjustment_rows=None):
+def engine_on_timeline(lines, deal: dict, rules: dict, card: dict, timeline_rows):
+    """The engine with the revision's timeline adjustments (PLAN.md §72). Returns (result, summary, dropped).
+    With no adjustment this is the engine alone, called exactly as before: `summary` is None. With some, the
+    calculated timeline is produced first (the engine without them); the adjustments it can take are given to
+    the engine, and `summary` states the calculated figures beside the adjusted ones; those it cannot take
+    (the scope or the rules shortened the timeline under them) are returned in `dropped` and not applied."""
+    if not timeline_rows:
+        return run_engine(lines, deal, rules["params"], card["rates"]), None, []
+    calculated = run_engine(lines, deal, rules["params"], card["rates"])
+    kept, dropped = timeline_adjustments.usable(calculated.phases, timeline_rows, rules["params"])
+    if not kept:
+        return calculated, None, dropped
+    result = run_engine(lines, deal, rules["params"], card["rates"], timeline=timeline_adjustments.engine_input(kept))
+    return result, timeline_adjustments.summary(calculated, result, kept), dropped
+
+
+def dry_run(db, rev: dict, lines=None, deal: dict | None = None, rules=None, card=None, adjustment_rows=None, timeline_rows=None):
     """The engine on the revision's current lines, then the revision's staffing adjustments (nothing
     written): Try changes, the publish impact preview and `validate`'s engine checks. The caller
     evaluates the gates first. The result carries `adjustments`, `dropped_adjustments` and
     `adjustment_checks` as Calculate would store them."""
     rules, card = require_active_versions(db, rules, card)
     lines = engine_lines(db, rev["revision_id"], column="current") if lines is None else lines
-    result = run_engine(lines, deal or deal_of(rev), rules["params"], card["rates"])
+    on_timeline = timeline_adjustments.rows_of(db, rev["revision_id"]) if timeline_rows is None else timeline_rows
+    result, timeline, result.dropped_timeline_adjustments = engine_on_timeline(lines, deal or deal_of(rev), rules, card, on_timeline)
     rows = adjustments.rows_of(db, rev["revision_id"]) if adjustment_rows is None else adjustment_rows
-    result.adjustments, result.dropped_adjustments, result.adjustment_checks = adjustments.apply(result, rows, rules["params"])
+    by_hand, result.dropped_adjustments, result.adjustment_checks = adjustments.apply(result, rows, rules["params"])
+    result.adjustments = timeline_adjustments.combined(by_hand, timeline)
+    if timeline:
+        result.adjustment_checks = [timeline_adjustments.check(timeline), *result.adjustment_checks]
     return result, rules, card
 
 
@@ -177,7 +197,7 @@ def _whole(result) -> dict:
             "revenue": full_estimate.q2(result.totals["revenue"]), "total_weeks": result.derived["total_weeks"]}
 
 
-def line_adjustments(db, revision_id, lines, deal, rules, card, result) -> dict | None:
+def line_adjustments(db, revision_id, lines, deal, rules, card, result, timeline: dict | None = None) -> dict | None:
     """What hours set by hand on library lines did to the estimate (PLAN.md §52.8): each such line with
     the library's hours, its hours now and the reason as entered, and the estimate by the rules on
     the same lines at the library's hours (`without`) beside the estimate as it is (`with`, before
@@ -194,7 +214,13 @@ def line_adjustments(db, revision_id, lines, deal, rules, card, result) -> dict 
     out = {"lines": [{**c, "line_id": str(c["line_id"])} for c in changed]}
     if all(c["library_hours"] is not None for c in changed):
         library = {c["line_id"]: c["library_hours"] for c in changed}
-        without = run_engine([{**ln, "hours": library.get(ln["id"], ln["hours"])} for ln in lines], deal, rules["params"], card["rates"])
+        at_library = [{**ln, "hours": library.get(ln["id"], ln["hours"])} for ln in lines]
+        without = run_engine(at_library, deal, rules["params"], card["rates"])
+        if timeline:        # the comparison is of the hours alone: on the same adjusted timeline where it can be taken
+            try:
+                without = run_engine(at_library, deal, rules["params"], card["rates"], timeline=timeline)
+            except ValueError:
+                pass
         out["without"], out["with"] = _whole(without), _whole(result)
     return full_estimate.plain(out)
 
@@ -243,8 +269,14 @@ def perform_calculation(db, rev: dict, actor: str, *, triggered_by: str = "USER"
     db.execute("UPDATE estimate.estimate_line l SET resolved_hours = estimate.line_resolved_hours(l) WHERE l.revision_id = %s", (revision_id,))
     # 3. the engine, then the revision's staffing adjustments, applied after it (PLAN.md §52.16)
     lines_run = engine_lines(db, revision_id)
-    result = run_engine(lines_run, deal_of(rev), rules["params"], card["rates"])
-    by_hand = line_adjustments(db, revision_id, lines_run, deal_of(rev), rules, card, result)
+    # the revision's timeline adjustments are the engine's optional input (PLAN.md §72): none, and this is the engine alone
+    timeline_saved = timeline_adjustments.rows_of(db, revision_id)
+    result, timeline, dropped_timeline = engine_on_timeline(lines_run, deal_of(rev), rules, card, timeline_saved)
+    for gone in dropped_timeline:       # one the calculated timeline can no longer take is dropped and listed
+        db.execute("DELETE FROM estimate.timeline_adjustment WHERE revision_id = %s AND phase_key = %s", (revision_id, gone["phase"]))
+    gone_phases = {g["phase"] for g in dropped_timeline}
+    timeline_input = timeline_adjustments.engine_input([t for t in timeline_saved if t["phase"] not in gone_phases]) if timeline else None
+    by_hand = line_adjustments(db, revision_id, lines_run, deal_of(rev), rules, card, result, timeline_input)
     if by_hand:                         # what hours set by hand on library lines did to the estimate, for the description
         result.fact_record = {**result.fact_record, "line_adjustments": by_hand}
     # the library lines that count as another role on this estimate (migration 0028), for the description (PLAN.md §53.9 answer 13)
@@ -252,7 +284,10 @@ def perform_calculation(db, rev: dict, actor: str, *, triggered_by: str = "USER"
                             WHERE revision_id = %s AND chosen_role IS NOT NULL ORDER BY line_no""", (revision_id,)).fetchall()
     if chosen:
         result.fact_record = {**result.fact_record, "chosen_roles": [dict(c) for c in chosen]}
-    adjusted, dropped, adjustment_checks = adjustments.apply(result, adjustments.rows_of(db, revision_id), rules["params"])
+    staffing_adjusted, dropped, adjustment_checks = adjustments.apply(result, adjustments.rows_of(db, revision_id), rules["params"])
+    adjusted = timeline_adjustments.combined(staffing_adjusted, timeline)
+    if timeline:
+        adjustment_checks = [timeline_adjustments.check(timeline), *adjustment_checks]
     for gone in dropped:                # an adjustment whose row or week the plan no longer has is dropped and listed
         db.execute("DELETE FROM estimate.staffing_adjustment WHERE revision_id = %s AND row_key = %s AND week_no = %s",
                    (revision_id, gone["row_key"], gone["week_no"]))
@@ -262,7 +297,7 @@ def perform_calculation(db, rev: dict, actor: str, *, triggered_by: str = "USER"
                (rules["rule_version"], card["rate_card_version"], size, revision_id))
     stamped = {**rev, "rule_version": rules["rule_version"], "rate_card_version": card["rate_card_version"], "overall_size": size}
     # 5. the input hash on the revision as stamped and the lines as resolved
-    snapshot_hash = input_hash(input_snapshot(stamped, line_rows(db, revision_id), adjustment_rows(db, revision_id)))
+    snapshot_hash = input_hash(input_snapshot(stamped, line_rows(db, revision_id), adjustment_rows(db, revision_id), timeline_rows(db, revision_id)))
     # 6. the run: the v1 line warnings followed by the engine checks and the two reports of an adjusted plan
     engine_checks = [{"source": "engine", "code": c.code, "text": c.text, "lines": [str(i) for i in c.lines]} for c in result.checks]
     engine_checks += adjustment_checks
@@ -374,6 +409,7 @@ def perform_calculation(db, rev: dict, actor: str, *, triggered_by: str = "USER"
         "gates": gate_results,
         "adjusted_without_reason": adjusted_without_reason(lines),
         "dropped_adjustments": [{"row_key": g["row_key"], "week_no": g["week_no"], "hours": g["hours"], "reason": g["reason"]} for g in dropped],
+        "dropped_timeline_adjustments": dropped_timeline,
     }
 
 
@@ -681,3 +717,140 @@ def preview_staffing_adjustments(revision_id: UUID, body: AdjustmentPreview, db=
     difference = (payload["adjustments"] or {}).get("difference") or {"staffed_hours": 0, "revenue": 0, **({"cost": 0} if full_estimate.can_view_margin(user) else {})}
     return {"revision_id": revision_id, "totals": payload["totals"], "rows": rows, "week_totals": week_totals, "difference": difference,
             "checks": [c for c in result.adjustment_checks], "include_contingency": bool(rev["include_contingency"]), "cells": len(proposed)}
+
+
+# ---------------- timeline adjustments (PLAN.md §72) ----------------
+#
+# The owner of an editable, calculated revision lengthens or shortens a phase of the timeline the rules
+# calculate: any phase in weeks, Build in sprints too. Each figure is the phase's whole difference from
+# the calculated timeline, not a step: +1 sent twice is one week more; 0 returns it. A field left out of a
+# call stays as it is on record. A reason is optional. Each change recalculates the revision in the same
+# request (a new run on the adjusted timeline: the staffing plan, staffed hours, revenue, cost, contingency
+# and margin), then the hand staffing adjustments are applied as always, each on the row and week it was
+# made for. The answer is the revision payload, so no screen shows an adjusted timeline beside stale totals.
+
+MAX_DELTA = 520                     # the storage bound of migration 0030, not a rule
+
+
+class TimelineAdjustmentSet(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    phase: str
+    delta_weeks: int | None = Field(None, ge=-MAX_DELTA, le=MAX_DELTA)
+    delta_sprints: int | None = Field(None, ge=-MAX_DELTA, le=MAX_DELTA)
+    reason: str | None = Field(None, max_length=2000)
+
+
+def _refused(problem: dict) -> HTTPException:
+    return HTTPException(**problem)
+
+
+def _require_calculated(db, revision_id) -> None:
+    """A timeline is adjusted from a calculated one: the revision has a full estimate on record."""
+    run = db.execute(
+        """SELECT 1 FROM estimate.calculation_run cr JOIN estimate.calculation_result c ON c.run_id = cr.run_id
+            WHERE cr.revision_id = %s AND cr.status = 'SUCCEEDED' AND c.total_weeks IS NOT NULL LIMIT 1""", (revision_id,)).fetchone()
+    if run is None:
+        raise HTTPException(status_code=409, detail={
+            "code": "NOT_CALCULATED",
+            "rule": "Calculate the full estimate first. A timeline can be adjusted only once the rules have calculated one."})
+
+
+def calculated_plan(db, rev: dict):
+    """The estimate the rules produce for the revision as it stands, with no adjustment of any kind: the
+    timeline a phase is adjusted from. A scope that fails a gate has none (409 ESTIMATE_GATES_FAILED)."""
+    rules, card = require_active_versions(db)
+    gate_results = gates.of_revision(db, rev["revision_id"], rules["params"])
+    if not gates.all_pass(gate_results):
+        raise gates_failed(gate_results)
+    result, _, _ = dry_run(db, rev, rules=rules, card=card, adjustment_rows=[], timeline_rows=[])
+    return result, rules
+
+
+def _timeline_recalculated(db, user: User, revision_id, **extra) -> dict:
+    rev = db.execute("SELECT * FROM estimate.estimate_revision WHERE revision_id = %s", (revision_id,)).fetchone()
+    done = perform_calculation(db, rev, user.user_id)
+    return _payload(db, user, revision_id, **extra, dropped_adjustments=done["dropped_adjustments"],
+                    dropped_timeline_adjustments=done["dropped_timeline_adjustments"])
+
+
+@router.get("/revisions/{revision_id}/timeline-adjustments")
+def list_timeline_adjustments(revision_id: UUID, db=Depends(get_db), user: User = Depends(current_user)):
+    """The eight phases with the weeks the rules calculate, the weeks now and the fewest each can be adjusted
+    to, and the adjustments on record. `phases` is empty when the scope has no calculated timeline yet."""
+    rev, _ = _revision_for(db, user, revision_id)
+    payload = _revision_payload(db, rev, user)
+    fe = payload["full_estimate"]
+    phases, totals = [], None
+    if fe:
+        plan, rules = calculated_plan(db, rev)
+        limit = timeline_adjustments.limits(plan.phases, rules["params"])
+        saved = {a["phase"]: a for a in payload["timeline_adjustments"]}
+        phases = [{"key": p["key"], "label": p["label"], "weeks": p["weeks"], "start_week": p["start_week"], "end_week": p["end_week"],
+                   **limit[p["key"]], "delta_weeks": (saved.get(p["key"]) or {}).get("delta_weeks", 0),
+                   "delta_sprints": ((saved.get(p["key"]) or {}).get("delta_sprints") or 0) if p["key"] == timeline_adjustments.BUILD else None}
+                  for p in fe["phases"]]
+        totals = {"calculated_total_weeks": plan.derived["total_weeks"], "total_weeks": fe["derived"]["total_weeks"],
+                  "calculated_sprints": plan.derived["sprints"], "sprints": fe["derived"]["sprints"],
+                  "sprint_length_weeks": rules["params"]["time"]["sprintLengthWeeks"]}
+    return {"revision_id": revision_id, "phases": phases, "totals": totals, "adjustments": payload["timeline_adjustments"]}
+
+
+@router.put("/revisions/{revision_id}/timeline-adjustments")
+def set_timeline_adjustment(revision_id: UUID, body: TimelineAdjustmentSet, db=Depends(get_db), user: User = Depends(current_user)):
+    rev, _ = _revision_for(db, user, revision_id, write=True)       # the lock, the owner, the editable status
+    phase = body.phase.strip().lower()
+    if phase not in timeline_adjustments.PHASE_KEYS:
+        raise _refused(timeline_adjustments.problem_of((), {"phase": body.phase, "delta_weeks": 0, "delta_sprints": 0}, {}))
+    if body.delta_sprints is not None and phase != timeline_adjustments.BUILD:
+        raise HTTPException(status_code=422, detail={
+            "code": "SPRINTS_ON_BUILD_ONLY",
+            "rule": f"Sprints are adjusted on Build only. Change {timeline_adjustments.PHASE_LABELS[phase]} in weeks (delta_weeks)."})
+    if body.delta_weeks is None and body.delta_sprints is None and body.reason is None:
+        raise HTTPException(status_code=422, detail={
+            "code": "NOTHING_TO_ADJUST",
+            "rule": "Give delta_weeks (any phase) or delta_sprints (Build): the phase's whole difference from the calculated timeline."})
+    _require_calculated(db, revision_id)
+    plan, rules = calculated_plan(db, rev)                           # the gates, before anything is written
+    saved = {a["phase"]: a for a in timeline_adjustments.rows_of(db, revision_id)}
+    was = saved.get(phase)
+    weeks = body.delta_weeks if body.delta_weeks is not None else (was["delta_weeks"] if was else 0)
+    sprints = body.delta_sprints if body.delta_sprints is not None else (was["delta_sprints"] if was else 0)
+    reason = (was["reason"] if was else None) if body.reason is None else (body.reason.strip() or None)
+    now = {"phase": phase, "delta_weeks": weeks, "delta_sprints": sprints, "reason": reason}
+    problem = timeline_adjustments.problem_of(plan.phases, now, rules["params"])
+    if problem is None and (weeks or sprints):
+        problem = timeline_adjustments.empty_problem(plan.phases, [now, *(a for k, a in saved.items() if k != phase)], rules["params"])
+    if problem:
+        raise _refused(problem)
+    before = {"delta_weeks": was["delta_weeks"], "delta_sprints": was["delta_sprints"], "reason": was["reason"]} if was else None
+    if not weeks and not sprints:                                    # back to the calculated length: no adjustment
+        if was is None:
+            return _payload(db, user, revision_id, changed=0)
+        db.execute("DELETE FROM estimate.timeline_adjustment WHERE revision_id = %s AND phase_key = %s", (revision_id, phase))
+        after = None
+    else:
+        after = {"delta_weeks": weeks, "delta_sprints": sprints, "reason": reason}
+        if after == before:
+            return _payload(db, user, revision_id, changed=0)
+        db.execute(
+            """INSERT INTO estimate.timeline_adjustment (revision_id, phase_key, delta_weeks, delta_sprints, reason, adjusted_by)
+               VALUES (%s, %s, %s, %s, %s, %s)
+               ON CONFLICT (revision_id, phase_key) DO UPDATE SET delta_weeks = EXCLUDED.delta_weeks, delta_sprints = EXCLUDED.delta_sprints,
+                   reason = EXCLUDED.reason, adjusted_by = EXCLUDED.adjusted_by, adjusted_at = now()""",
+            (revision_id, phase, weeks, sprints, reason, user.user_id))
+    record_audit(db, user.user_id, "ADJUST_TIMELINE", "estimate.estimate_revision", revision_id,
+                 {"phase": phase, "before": before, "after": after})
+    return _timeline_recalculated(db, user, revision_id, changed=1)
+
+
+@router.delete("/revisions/{revision_id}/timeline-adjustments")
+def clear_timeline_adjustments(revision_id: UUID, db=Depends(get_db), user: User = Depends(current_user)):
+    """Back to the calculated timeline: every timeline adjustment of the revision is removed and it is recalculated."""
+    _revision_for(db, user, revision_id, write=True)
+    was = [{"phase": a["phase"], "delta_weeks": a["delta_weeks"], "delta_sprints": a["delta_sprints"], "reason": a["reason"]}
+           for a in timeline_adjustments.rows_of(db, revision_id)]
+    if not was:
+        return _payload(db, user, revision_id, cleared=0)
+    db.execute("DELETE FROM estimate.timeline_adjustment WHERE revision_id = %s", (revision_id,))
+    record_audit(db, user.user_id, "CLEAR_TIMELINE_ADJUSTMENTS", "estimate.estimate_revision", revision_id, {"cleared": was})
+    return _timeline_recalculated(db, user, revision_id, cleared=len(was))

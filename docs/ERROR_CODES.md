@@ -57,6 +57,7 @@ lists every gate). Someone else's estimate answers `FORBIDDEN` (403) with nothin
 | `BINDING_OUTSIDE_LEGAL_SET` | 422 | `importing.py`, `modules/candidates.py`, `modules/scope_item_admin.py` | … is not legal for … / …; |
 | `BLANK` | — | `importing.py` |  |
 | `BLANK_PLATFORM` | — | `modules/gates.py` |  |
+| `BUILD_BELOW_ONE_SPRINT` | 422 | `modules/timeline_adjustments.py` | Build cannot be shorter than one sprint (…). The rules calculate … |
 | `CALCULATION_UNRECONCILED` | 500 | `modules/calculation.py` | The calculation did not reconcile and nothing was saved: |
 | `CANDIDATE_NOT_APPROVED` | 409 | `modules/candidates.py` | Only APPROVED candidates publish; approve these first: |
 | `CANDIDATE_NOT_FOUND` | 404 | `modules/candidates.py` | No such candidate. |
@@ -128,6 +129,7 @@ lists every gate). Someone else's estimate answers `FORBIDDEN` (403) with nothin
 | `NEW_GROUP` | — | `importing.py` |  |
 | `NORMALISED` | — | `importing.py` |  |
 | `NOTHING_TO_ADD` | 422 | `modules/scope_item_admin.py` | Name at least one sub-capability to bring into the Group. |
+| `NOTHING_TO_ADJUST` | 422 | `modules/calculation.py` | Give delta_weeks (any phase) or delta_sprints (Build): the phase's whole difference from the calculated timeline. |
 | `NOTHING_TO_ANSWER` | 409 | `modules/console.py` | That run succeeded. Only a failure can be answered. |
 | `NOTHING_TO_CHANGE` | 422 | `modules/estimates.py` | Send at least one line to add, change or remove. |
 | `NOTHING_TO_CLEAR` | 409 | `modules/estimates.py` | This revision has no lines to remove. |
@@ -137,6 +139,7 @@ lists every gate). Someone else's estimate answers `FORBIDDEN` (403) with nothin
 | `NOT_AWAITING_REVIEW` | 409 | `modules/mapping_review.py` | This row is not awaiting review. |
 | `NOT_A_CUSTOM_LINE` | 409 | `modules/candidates.py` | Only a custom line can be promoted to a GSIM candidate. |
 | `NOT_A_NUMBER` | — | `importing.py` |  |
+| `NOT_CALCULATED` | 409 | `modules/calculation.py` | Calculate the full estimate first. A timeline can be adjusted only once the rules have calculated one. |
 | `NOT_FOUND` | 404 | `main.py`, `mcp/server.py` | No such API path. |
 | `NOT_ON_A_BRIDGED_PLATFORM_L3` | 409 | `modules/scope_item_admin.py` | … sits on no catalogue L3 that is approved-bridged to |
 | `NOT_RUNNABLE_HERE` | 404 | `modules/console.py` | Only the nightly statistics run from here. The catalogue synchronisation runs from |
@@ -145,6 +148,7 @@ lists every gate). Someone else's estimate answers `FORBIDDEN` (403) with nothin
 | `NO_ACTIVE_RULES` | 409 | `modules/calculation.py`, `modules/estimating_admin.py` | No rule set is active; publish one in the Admin Console. |
 | `NO_ALTERNATIVE_LINK` | 409 | `modules/offering_governance.py` | … has no Data Modernization or Contact Center DELIVERS link to make primary. |
 | `NO_BUILD_HOURS` | — | `modules/gates.py` |  |
+| `NO_BUILD_TO_ADJUST` | 422 | `modules/timeline_adjustments.py` | This estimate has no build hours in scope, so it has no Build phase to lengthen or shorten. |
 | `NO_CHANGE` | 422 | `modules/scope_item_admin.py` | Nothing in the request differs from the item as it stands. |
 | `NO_DRAFT` | 404 | `modules/estimating_admin.py` | There is no rule-set draft to publish; edit the active rule set as a draft first. |
 | `NO_HOURS` | — | `modules/gates.py` |  |
@@ -167,6 +171,7 @@ lists every gate). Someone else's estimate answers `FORBIDDEN` (403) with nothin
 | `OWNER_ONLY` | 403 | `identity.py` | Only the workspace owner may do this. |
 | `OWNER_PROTECTED` | 409 | `modules/admin.py` | … is the workspace owner; … is not something an Administrator can do. |
 | `PATTERN_CHANGE_NOT_FOUND` | 404 | `modules/pattern_changes.py` | No such pattern change. |
+| `PHASE_BELOW_ZERO` | 422 | `modules/timeline_adjustments.py` | … cannot be below zero weeks. The rules calculate … for it, |
 | `PLACEHOLDER_NAME` | — | `modules/gates.py` |  |
 | `PROTOTYPE_FULL` | — | `modules/prototype_store.py` | You hold … prototype estimates, the most one person may. Delete one first. |
 | `PROTOTYPE_ID` | — | `modules/prototype_store.py` | A document id is 1 to 100 characters. |
@@ -207,12 +212,15 @@ lists every gate). Someone else's estimate answers `FORBIDDEN` (403) with nothin
 | `SIZE` | — | `modules/full_estimate.py` |  |
 | `SIZE_IS_DERIVED` | 422 | `modules/estimates.py` | Overall size is derived from the build hours when the estimate is calculated; it is not a setting. |
 | `SNAPSHOT_IS_THE_LIBRARYS` | 422 | `modules/estimates.py` | The name, platform and hours of a library line are the library's snapshot and are never rewritten; |
+| `SPRINTS_ON_BUILD_ONLY` | 422 | `modules/calculation.py`, `modules/timeline_adjustments.py` | Sprints are adjusted on Build only. Change … in weeks (delta_weeks). |
 | `STAFFING_ADJUSTED` | — | `modules/adjustments.py` |  |
 | `STALE_TARGET_GONE` | 409 | `modules/mapping_review.py` | This row is STALE: its catalogue target no longer exists in the current release. Propose a replacement row; rejecting this one clears it from the queue. |
 | `SYNC_JOB_NOT_STARTED` | 502 | `modules/sync.py` | Cloud Run refused to start the synchronisation job (…): |
 | `SYNC_JOB_UNREACHABLE` | 502 | `modules/sync.py` | The synchronisation job could not be started: …. |
 | `SYNC_RUN_NOT_FOUND` | 404 | `modules/sync.py` | No such capability synchronisation run. |
 | `TABLE_REQUIRED` | 422 | `modules/analytics.py` | Name the table to download (table=…). |
+| `TIMELINE_ADJUSTED` | — | `modules/timeline_adjustments.py` |  |
+| `TIMELINE_EMPTY` | 422 | `modules/timeline_adjustments.py` | The project cannot be left without a single week. Keep at least one phase. |
 | `TOO_LARGE` | 413 | `mcp/server.py` |  |
 | `TOO_MANY_BINDINGS` | — | `importing.py` |  |
 | `TOO_MANY_CHANGES` | 422 | `modules/estimates.py` | One request changes at most … lines; this one has …. Send them in parts. |
@@ -228,6 +236,7 @@ lists every gate). Someone else's estimate answers `FORBIDDEN` (403) with nothin
 | `UNKNOWN_GTM_PLATFORM` | 422 | `modules/platforms.py` | … is not one of the canonical GTM platforms in the registry. |
 | `UNKNOWN_MEASURE` | 422 | `modules/analytics.py` | measure is one of …. |
 | `UNKNOWN_OFFERING` | 404 | `modules/offerings.py` | … is not one of the eight productised offerings. |
+| `UNKNOWN_PHASE` | 422 | `modules/timeline_adjustments.py` | There is no phase …. The phases are: …. |
 | `UNKNOWN_PLATFORM` | 422 | `importing.py`, `modules/candidates.py`, `modules/estimates.py` and others | '…' is not one of the 10 GSIM Platforms; adding a Platform is a governance decision. |
 | `UNKNOWN_REACH` | 422 | `modules/offering_review.py` | reach must be one of …. |
 | `UNKNOWN_ROLE` | 422 | `importing.py`, `modules/admin.py`, `modules/candidates.py` and others | '…' is not one of the application's roles. |

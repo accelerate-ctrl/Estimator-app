@@ -31,9 +31,9 @@ from ..line_name import NOT_SCOPE_SQL, name_in_effect
 from ..line_role import role_in_effect
 from ..offering_link.labels import resolution_offering_label
 from ..identity import User, current_user
-from ..snapshot import adjustment_rows, input_hash, input_snapshot, line_rows
+from ..snapshot import adjustment_rows, timeline_rows, input_hash, input_snapshot, line_rows
 from ..offering_link import resolver
-from . import full_estimate, gates
+from . import full_estimate, gates, timeline_adjustments
 from .estimates import _hours_by_offering, _revision_for, basis_problem, withdrawal_of
 
 router = APIRouter(tags=["exports"])
@@ -401,6 +401,11 @@ def _build_workbook(est, rev, lines, result, exported_by: str, hours_by_offering
             names = "; ".join(f"{a['staffing_role']} ({a['platform_scope']}): week {', '.join(str(w) for w in sorted(a['adjusted_weeks']))}"
                               for a in adjusted.values())
             put("Staffing adjusted by hand", names, F.amber_text)
+        # the timeline adjusted by hand (PLAN.md §72): what was changed, and the reasons as entered
+        timeline = (fe.get("adjustments") or {}).get("timeline")
+        if timeline:
+            reasons = "; ".join(f"{p['label']}: {p['reason']}" for p in timeline["phases"] if p.get("reason"))
+            put("Timeline adjusted by hand", timeline_adjustments.sentence(timeline) + (f". Reason: {reasons}" if reasons else ""), F.amber_text)
         put("Rule set", fe["rule_version"])
         put("Rate card", fe["rate_card_version"])
     elif calculated:
@@ -595,7 +600,7 @@ def export_revision(revision_id: UUID, db=Depends(get_db), user: User = Depends(
     # The workbook carries a full estimate only when a run computed exactly the lines and adjustments as
     # they stand now, proven by the input hash; otherwise it holds the saved lines, their totals in
     # formulas, says so on Scope and Summary, and records no run.
-    current_hash = input_hash(input_snapshot(rev, line_rows(db, revision_id), adjustment_rows(db, revision_id)))
+    current_hash = input_hash(input_snapshot(rev, line_rows(db, revision_id), adjustment_rows(db, revision_id), timeline_rows(db, revision_id)))
     run = db.execute(
         """
         SELECT r.run_id, r.input_hash, r.rule_version, r.rate_card_version, r.triggered_by, r.run_at, r.warnings,
